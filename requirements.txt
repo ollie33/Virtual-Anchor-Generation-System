@@ -1,0 +1,29 @@
+# 核心依賴
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+lxml>=4.9.0
+pandas>=2.0.0
+numpy>=1.24.0
+
+# 文本處理
+jieba>=0.42.1
+scikit-learn>=1.3.0
+
+# 向量化和嵌入
+sentence-transformers>=2.2.0
+faiss-cpu>=1.7.4
+
+# 技術分析
+yfinance>=0.2.18
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# AI 和語言模型
+openai>=1.0.0
+
+# 其他工具
+python-dateutil>=2.8.2
+pathlib2>=2.3.7
+typing-extensions>=4.7.0
+python-dotenv>=1.0.0
+

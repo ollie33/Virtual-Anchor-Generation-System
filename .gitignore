@@ -1,0 +1,46 @@
+# 環境變數文件
+.env
+
+# Python 虛擬環境
+venv/
+env/
+ENV/
+
+# Python 緩存文件
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# 輸出目錄
+output/
+results/
+
+# 日誌文件
+*.log
+
+# IDE 配置文件
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 系統文件
+.DS_Store
+Thumbs.db
+
+# 臨時文件
+*.tmp
+*.temp
+
+# 數據文件
+*.npy
+*.pkl
+*.h5
+*.index
+*.bin
+
+# 測試覆蓋率
+htmlcov/
+.coverage
+.pytest_cache/
