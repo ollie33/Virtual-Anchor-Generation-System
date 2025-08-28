@@ -2,29 +2,32 @@
 # -*- coding: utf-8 -*-
 """
 文本嵌入模組
-將文本轉換成向量表示
+提供多種文本嵌入方法
 """
 
+from typing import List, Dict, Any, Optional, Union
 import numpy as np
-from typing import List, Dict, Any, Optional
 import json
 import os
 from pathlib import Path
 
+# 嘗試導入必要的庫
 try:
     from sentence_transformers import SentenceTransformer
     SENTENCE_TRANSFORMERS_AVAILABLE = True
 except ImportError:
     SENTENCE_TRANSFORMERS_AVAILABLE = False
-    print("⚠️ sentence-transformers 未安裝，將使用簡單的 TF-IDF 向量化")
+    print("⚠️ sentence-transformers 未安裝，將無法使用 Sentence Transformer 嵌入")
 
 try:
-    import jieba
-    import jieba.analyse
-    JIEBA_AVAILABLE = True
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+    SKLEARN_AVAILABLE = True
 except ImportError:
-    JIEBA_AVAILABLE = False
-    print("⚠️ jieba 未安裝，將使用簡單的字符級向量化")
+    SKLEARN_AVAILABLE = False
+    print("⚠️ scikit-learn 未安裝，將無法使用 TF-IDF 嵌入")
+
+from .chunker import SmartChunker
 
 class TextEmbedder:
     """文本嵌入器基類"""
@@ -71,16 +74,27 @@ class TextEmbedder:
 class SentenceTransformerEmbedder(TextEmbedder):
     """使用 Sentence Transformers 的嵌入器"""
     
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
+    def __init__(self, model_name: str = "intfloat/multilingual-e5-base"):
         super().__init__(model_name)
         
         if not SENTENCE_TRANSFORMERS_AVAILABLE:
             raise ImportError("sentence-transformers 未安裝，請先安裝：pip install sentence-transformers")
         
-        print(f"🔍 正在載入 Sentence Transformer 模型: {model_name}")
-        self.model = SentenceTransformer(model_name)
-        self.embedding_dim = self.model.get_sentence_embedding_dimension()
-        print(f"✅ 模型載入完成，嵌入維度: {self.embedding_dim}")
+        try:
+            print(f"🔍 正在載入 Sentence Transformer 模型: {model_name}")
+            self.model = SentenceTransformer(model_name)
+            self.dimension = self.model.get_sentence_embedding_dimension()
+            print(f"✅ 模型載入完成，嵌入維度: {self.dimension}")
+        except Exception as e:
+            print(f"❌ 載入 Sentence Transformer 模型失敗: {e}")
+            print("🔄 嘗試載入備用模型...")
+            try:
+                self.model = SentenceTransformer("all-MiniLM-L6-v2")
+                self.dimension = self.model.get_sentence_embedding_dimension()
+                print(f"✅ 備用模型載入完成，嵌入維度: {self.dimension}")
+            except Exception as e2:
+                print(f"❌ 備用模型也載入失敗: {e2}")
+                raise e2
     
     def embed_texts(self, texts: List[str]) -> np.ndarray:
         """使用 Sentence Transformers 進行嵌入"""
@@ -104,6 +118,15 @@ class TFIDFEmbedder(TextEmbedder):
         self.vectorizer = None
         self.feature_names = []
         
+        # 嘗試導入 jieba 和 jieba.analyse
+        try:
+            import jieba
+            import jieba.analyse
+            JIEBA_AVAILABLE = True
+        except ImportError:
+            JIEBA_AVAILABLE = False
+            print("⚠️ jieba 未安裝，將無法使用 TF-IDF 嵌入")
+        
         if JIEBA_AVAILABLE:
             self._init_jieba()
     
@@ -122,7 +145,6 @@ class TFIDFEmbedder(TextEmbedder):
     
     def fit(self, texts: List[str]):
         """擬合 TF-IDF 向量器"""
-        from sklearn.feature_extraction.text import TfidfVectorizer
         
         print(f"🔍 正在擬合 TF-IDF 向量器...")
         
@@ -178,33 +200,36 @@ class TFIDFEmbedder(TextEmbedder):
         return embeddings
 
 class EmbeddingManager:
-    """嵌入管理器"""
+    """嵌入管理器，統一管理文本嵌入功能"""
     
-    def __init__(self, embedder_type: str = "sentence_transformer", **kwargs):
+    def __init__(self, model_name: str = "intfloat/multilingual-e5-base", 
+                 chunk_size: int = 500, chunk_overlap: int = 50):
         """
         初始化嵌入管理器
         
         Args:
-            embedder_type: 嵌入器類型 ("sentence_transformer" 或 "tfidf")
-            **kwargs: 其他參數
+            model_name: 嵌入模型名稱，默認使用 multilingual-e5-base
+            chunk_size: 文本塊大小
+            chunk_overlap: 文本塊重疊大小
         """
-        self.embedder_type = embedder_type
+        self.embedder_type = "sentence_transformer" # 默認使用 Sentence Transformer
         self.embedder = None
-        self._init_embedder(**kwargs)
+        self._init_embedder(model_name=model_name, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     
     def _init_embedder(self, **kwargs):
         """初始化嵌入器"""
         if self.embedder_type == "sentence_transformer":
-            try:
-                self.embedder = SentenceTransformerEmbedder(**kwargs)
-            except ImportError:
-                print("⚠️ 無法使用 Sentence Transformer，回退到 TF-IDF")
-                self.embedder_type = "tfidf"
-                self.embedder = TFIDFEmbedder(**kwargs)
+            model_name = kwargs.get('model_name', 'intfloat/multilingual-e5-base')
+            self.embedder = SentenceTransformerEmbedder(model_name=model_name)
         elif self.embedder_type == "tfidf":
-            self.embedder = TFIDFEmbedder(**kwargs)
+            self.embedder = TFIDFEmbedder()
         else:
             raise ValueError(f"不支持的嵌入器類型: {self.embedder_type}")
+        
+        # 初始化分塊器
+        chunk_size = kwargs.get('chunk_size', 500)
+        chunk_overlap = kwargs.get('chunk_overlap', 50)
+        self.chunker = SmartChunker(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     
     def embed_chunks(self, chunks: List[Dict[str, Any]]) -> tuple:
         """

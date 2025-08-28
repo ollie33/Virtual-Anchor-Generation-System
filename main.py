@@ -58,7 +58,7 @@ class VirtualAnchorSystem:
         """載入默認配置"""
         return {
             "output_dir": "output",
-            "embedder_type": "sentence_transformer",
+            "embedding_model": "intfloat/multilingual-e5-base",
             "chunk_size": 512,
             "chunk_overlap": 50,
             "vector_db_type": "IVF",
@@ -88,7 +88,9 @@ class VirtualAnchorSystem:
         
         # 嵌入管理器
         self.embedding_manager = EmbeddingManager(
-            embedder_type=self.config["embedder_type"]
+            model_name=self.config.get("embedding_model", "intfloat/multilingual-e5-base"),
+            chunk_size=self.config["chunk_size"],
+            chunk_overlap=self.config["chunk_overlap"]
         )
         
         # 技術分析器
@@ -189,7 +191,7 @@ class VirtualAnchorSystem:
             
             # 8. RAG 檢索
             print("\n🔍 步驟 8: RAG 檢索...")
-            rag_manager = RAGQueryManager(str(vector_db_path), self.config["embedder_type"])
+            rag_manager = RAGQueryManager(str(vector_db_path), self.config["embedding_model"])
             
             if "technical_analysis" in result and "error" not in result["technical_analysis"]:
                 retrieval_result = rag_manager.query_with_technical_analysis(
@@ -211,16 +213,17 @@ class VirtualAnchorSystem:
                     retrieval_result.get("retrieved_chunks", [])
                 )
             else:
-                # 使用模擬技術分析
-                mock_technical_analysis = {
-                    "current_price": 100,
-                    "price_change": 2.5,
-                    "price_change_pct": 2.5,
-                    "summary": "技術分析數據不足，使用模擬數據"
+                # 技術分析數據不足，記錄警告
+                print("⚠️ 技術分析數據不足，將基於新聞數據生成講稿")
+                technical_analysis_summary = {
+                    "current_price": None,
+                    "price_change": None,
+                    "price_change_pct": None,
+                    "summary": "技術分析數據不足，主要基於新聞分析"
                 }
                 script_result = self.script_generator.generate_financial_script(
                     stock_name,
-                    mock_technical_analysis,
+                    technical_analysis_summary,
                     retrieval_result.get("retrieved_chunks", [])
                 )
             

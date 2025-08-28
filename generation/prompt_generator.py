@@ -52,7 +52,7 @@ class PromptGenerator:
                               retrieved_chunks: List[Dict[str, Any]], 
                               style: str = "financial_anchor") -> str:
         """
-        生成財經主播播報稿的提示詞
+        生成財經主播播報稿的提示詞 (優化版 - 減少 token 使用)
         
         Args:
             stock_name: 股票名稱
@@ -66,40 +66,24 @@ class PromptGenerator:
         # 獲取基礎模板
         base_template = self.base_templates.get(style, self.base_templates["financial_anchor"])
         
-        # 構建技術分析摘要
-        tech_summary = self._format_technical_analysis(technical_analysis)
+        # 構建精簡的技術分析摘要
+        tech_summary = self._format_technical_analysis_optimized(technical_analysis)
         
-        # 構建新聞摘要
-        news_summary = self._format_news_chunks(retrieved_chunks)
+        # 構建精簡的新聞摘要
+        news_summary = self._format_news_chunks_optimized(retrieved_chunks)
         
-        # 生成提示詞
-        prompt = f"""
-{base_template['role']}
+        # 生成優化後的提示詞 (減少冗餘，保持核心要求)
+        prompt = f"""專業財經主播，播報稿格式，專業親切，800-1200字
 
-{base_template['style']}
+為{stock_name}撰寫財經播報稿：
 
-{base_template['format']}
-
-{base_template['tone']}
-
-請根據以下信息，為 {stock_name} 撰寫一份完整的財經播報稿：
-
-## 技術分析信息：
+## 技術面：
 {tech_summary}
 
-## 相關新聞信息：
+## 新聞：
 {news_summary}
 
-## 播報要求：
-1. 開場白要吸引觀眾注意
-2. 技術分析部分要專業但易懂
-3. 新聞分析要結合技術面
-4. 結語要給出投資建議或風險提示
-5. 總字數控制在800-1200字
-6. 語言要生動活潑，適合口語播報
-
-請以播報稿的格式撰寫，包含適當的段落分隔和播報提示。
-"""
+## 要求：播報稿格式，專業易懂，結合技術面+新聞，800-1200字，口語化"""
         
         return prompt.strip()
     
@@ -242,6 +226,65 @@ class PromptGenerator:
         
         return "\n".join(formatted) if formatted else "技術分析數據不足"
     
+    def _format_technical_analysis_optimized(self, technical_analysis: Dict[str, Any]) -> str:
+        """格式化技術分析信息 (優化版 - 減少 token 使用)"""
+        if not technical_analysis or "error" in technical_analysis:
+            return "數據不足"
+        
+        formatted = []
+        
+        # 基本信息 (精簡格式)
+        if "current_price" in technical_analysis:
+            price = technical_analysis['current_price']
+            change = technical_analysis.get('price_change', 0)
+            pct = technical_analysis.get('price_change_pct', 0)
+            formatted.append(f"股價{price}({change:+g},{pct:+.2f}%)")
+        
+        # 技術指標 (精簡格式)
+        if "indicators" in technical_analysis:
+            indicators = technical_analysis["indicators"]
+            
+            # 移動平均線 (精簡)
+            if "moving_averages" in indicators:
+                ma = indicators["moving_averages"]
+                formatted.append(f"MA5/20: {ma['ma5']}/{ma['ma20']}, {ma['signal']}")
+            
+            # MACD (精簡)
+            if "macd" in indicators:
+                macd = indicators["macd"]
+                formatted.append(f"MACD: {macd['signal']}({macd['macd_line']:.2f}/{macd['signal_line']:.2f})")
+            
+            # RSI (精簡)
+            if "rsi" in indicators:
+                rsi = indicators["rsi"]
+                formatted.append(f"RSI: {rsi['value']}, {rsi['trend']}")
+            
+            # 布林通道 (精簡)
+            if "bollinger_bands" in indicators:
+                bb = indicators["bollinger_bands"]
+                formatted.append(f"布林: {bb['signal']}({bb['upper']:.0f}/{bb['middle']:.0f}/{bb['lower']:.0f})")
+            
+            # 成交量 (精簡)
+            if "volume" in indicators:
+                volume = indicators["volume"]
+                formatted.append(f"成交量: {volume['signal']}")
+        
+        # 綜合分析 (精簡)
+        if "summary" in technical_analysis:
+            summary = technical_analysis['summary']
+            # 只保留關鍵信息，去除重複描述
+            key_points = []
+            if "下降趨勢" in summary:
+                key_points.append("下降")
+            if "空頭" in summary:
+                key_points.append("空頭")
+            if "震盪" in summary:
+                key_points.append("震盪")
+            if key_points:
+                formatted.append(f"趨勢: {', '.join(key_points)}")
+        
+        return "\n".join(formatted) if formatted else "數據不足"
+    
     def _format_news_chunks(self, retrieved_chunks: List[Dict[str, Any]]) -> str:
         """格式化新聞片段信息"""
         if not retrieved_chunks:
@@ -257,6 +300,27 @@ class PromptGenerator:
             formatted.append(f"{i}. [{source}] {date}\n{text}")
         
         return "\n\n".join(formatted)
+    
+    def _format_news_chunks_optimized(self, retrieved_chunks: List[Dict[str, Any]]) -> str:
+        """格式化新聞片段信息 (優化版 - 減少 token 使用)"""
+        if not retrieved_chunks:
+            return "無相關新聞"
+        
+        # 只保留最重要的新聞信息，減少描述性文字
+        formatted = []
+        for i, chunk in enumerate(retrieved_chunks[:3]):  # 限制最多3條新聞
+            text = chunk.get("text", "")
+            source = chunk.get("source", "")
+            date = chunk.get("date", "")
+            
+            # 精簡新聞摘要 (只保留前50個字符)
+            if len(text) > 50:
+                text = text[:50] + "..."
+            
+            # 精簡格式：來源+日期+摘要
+            formatted.append(f"{source}({date}): {text}")
+        
+        return "\n".join(formatted) if formatted else "無相關新聞"
     
     def generate_custom_prompt(self, template_type: str, custom_requirements: Dict[str, Any]) -> str:
         """

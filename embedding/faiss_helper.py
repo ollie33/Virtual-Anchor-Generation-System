@@ -22,13 +22,13 @@ except ImportError:
 class FAISSIndex:
     """FAISS 向量索引管理器"""
     
-    def __init__(self, dimension: int, index_type: str = "IVF"):
+    def __init__(self, dimension: int = 768, index_type: str = "IVF"):
         """
         初始化 FAISS 索引
         
         Args:
-            dimension: 向量維度
-            index_type: 索引類型 ("IVF", "HNSW", "Flat")
+            dimension: 向量維度，默認 768 (multilingual-e5-base)
+            index_type: 索引類型 ("IVF" 或 "Flat")
         """
         if not FAISS_AVAILABLE:
             raise ImportError("FAISS 未安裝，請先安裝：pip install faiss-cpu 或 pip install faiss-gpu")

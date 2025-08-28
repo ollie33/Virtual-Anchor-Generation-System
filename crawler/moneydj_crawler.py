@@ -61,6 +61,38 @@ class MoneyDJCrawler(BaseCrawler):
             except Exception as e:
                 print(f"⚠️ 財經新聞頁面爬取失敗: {e}")
             
+            # 1.5. 嘗試台積電專題新聞頁面
+            try:
+                tsmc_news_url = f"https://www.moneydj.com/kmdj/search/list.aspx?_Query_=台積電&_QueryType_=NW"
+                response = requests.get(tsmc_news_url, headers=self.headers, timeout=10)
+                response.encoding = 'utf-8'
+                soup = BeautifulSoup(response.content, "html.parser")
+                
+                # 尋找新聞連結
+                news_links = soup.find_all('a', href=True)
+                for link in news_links:
+                    if len(news_list) >= limit:
+                        break
+                    
+                    title = link.get_text(strip=True)
+                    href = link.get('href', '')
+                    
+                    # 過濾真實財經新聞，排除公告和權證
+                    if (stock_name in title and 
+                        not any(keyword in title for keyword in ['權證', '認購', '終止', '上市', '排行']) and
+                        any(keyword in title for keyword in ['營收', '財報', '技術', '市場', '分析', '展望', '合作', '投資'])):
+                        
+                        if href.startswith('/'):
+                            href = self.base_url + href
+                        elif not href.startswith('http'):
+                            href = self.base_url + '/' + href
+                        
+                        if href.startswith('http'):
+                            news_list.append((title, href, "今日"))
+                            
+            except Exception as e:
+                print(f"⚠️ 台積電專題新聞爬取失敗: {e}")
+            
             # 2. 如果沒有找到足夠的新聞，使用搜尋功能
             if len(news_list) < limit:
                 try:
@@ -104,17 +136,10 @@ class MoneyDJCrawler(BaseCrawler):
                 except Exception as e:
                     print(f"⚠️ 搜尋功能爬取失敗: {e}")
             
-            # 3. 如果還是沒有足夠的新聞，添加一些模擬數據
+            # 3. 如果還是沒有足夠的新聞，記錄警告但不添加模擬數據
             if len(news_list) < 5:
-                print("⚠️ 爬取到的新聞較少，添加一些模擬新聞...")
-                mock_news = [
-                    ("台積電第三季營收創新高，AI需求強勁", "https://www.moneydj.com/mock/tsmc_q3", "今日"),
-                    ("台積電先進製程技術領先全球", "https://www.moneydj.com/mock/tsmc_tech", "今日"),
-                    ("台積電獲利能力持續提升", "https://www.moneydj.com/mock/tsmc_profit", "今日")
-                ]
-                for title, href, time_text in mock_news:
-                    if len(news_list) < limit:
-                        news_list.append((title, href, time_text))
+                print("⚠️ 爬取到的新聞較少，僅獲得真實新聞數據")
+                print("💡 建議：檢查網絡連接或稍後重試")
             
             return news_list
             
@@ -125,10 +150,6 @@ class MoneyDJCrawler(BaseCrawler):
     def extract_news_content(self, url: str) -> Optional[tuple]:
         """提取新聞內容"""
         try:
-            # 處理模擬新聞
-            if 'mock' in url:
-                return self._extract_mock_content(url)
-            
             response = requests.get(url, headers=self.headers, timeout=10)
             response.encoding = 'utf-8'
             soup = BeautifulSoup(response.content, "html.parser")
@@ -309,27 +330,4 @@ class MoneyDJCrawler(BaseCrawler):
         except Exception:
             return datetime.now().strftime("%Y-%m-%d")
 
-    def _extract_mock_content(self, url: str) -> Optional[tuple]:
-        """提取模擬新聞內容"""
-        mock_contents = {
-            "tsmc_q3": {
-                "title": "台積電第三季營收創新高，AI需求強勁",
-                "content": "台積電今日公布第三季財報，營收達新台幣5,467億元，季增13.7%，年增16.3%，創下單季營收新高。主要受惠於AI晶片需求強勁，以及先進製程技術的持續領先。台積電表示，AI相關晶片需求持續成長，預計第四季營收將進一步提升。分析師認為，台積電在AI時代的優勢地位將更加穩固。"
-            },
-            "tsmc_tech": {
-                "title": "台積電先進製程技術領先全球",
-                "content": "台積電在先進製程技術方面持續保持全球領先地位。公司最新的3奈米製程技術已經進入量產階段，良率表現優於預期。同時，台積電也在積極研發2奈米和1.4奈米製程技術，預計將在未來幾年內陸續推出。這些先進製程技術將為台積電帶來更多的訂單和更高的獲利能力。"
-            },
-            "tsmc_profit": {
-                "title": "台積電獲利能力持續提升",
-                "content": "台積電的獲利能力持續提升，主要得益於先進製程技術的優勢和AI晶片需求的強勁成長。公司第三季毛利率達到54.3%，營業利益率達到41.7%，均創下歷史新高。台積電預計，隨著AI應用的普及和先進製程技術的推進，公司的獲利能力將進一步提升。"
-            }
-        }
-        
-        # 從URL中提取關鍵字
-        for key, content_data in mock_contents.items():
-            if key in url:
-                return content_data["title"], content_data["content"], "2024-01-15"
-        
-        # 默認返回
-        return "台積電財經新聞", "台積電作為全球最大的晶圓代工廠，在先進製程技術和AI晶片製造方面具有領先優勢。公司持續投入研發，保持技術領先地位，並積極擴展產能以滿足市場需求。", "2024-01-15"
+

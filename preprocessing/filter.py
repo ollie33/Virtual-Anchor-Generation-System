@@ -104,23 +104,23 @@ class NewsFilter:
             return False
         
         # 6. 如果包含股票相關關鍵字，也保留
-        stock_related_keywords = {'台積電', 'TSMC', '2330', '半導體', '晶片', '晶圓', '代工', '證券', '權證'}
+        stock_related_keywords = {'台積電', 'TSMC', '2330', '半導體', '晶片', '晶圓', '代工'}
         combined_text = f"{news.title} {news.text}"
         if any(keyword in combined_text for keyword in stock_related_keywords):
             return True
         
-        # 7. 降低金融關鍵字要求
-        if self._has_good_content_quality(news.text):
+        # 7. 檢查是否為高質量財經新聞（排除低價值內容）
+        if self._is_high_quality_news(news.title, news.text):
             return True
         
         # 8. 如果沒有明顯問題，保留較長的新聞
-        if len(news.text) > 100:
+        if len(news.text) > 200:
             return True
         
-        # 9. 最後的寬鬆條件：如果標題包含任何金融相關詞彙，保留
-        finance_title_keywords = {'公告', '證券', '權證', '上市', '交易', '排行'}
-        if any(keyword in news.title for keyword in finance_title_keywords):
-            return True
+        # 9. 排除低價值內容
+        low_value_keywords = {'權證', '認購', '終止', '上市', '排行', '404', '移除', '檔案', '目錄'}
+        if any(keyword in news.title or keyword in news.text for keyword in low_value_keywords):
+            return False
         
         return False
     
@@ -241,6 +241,23 @@ class NewsFilter:
             
         except Exception:
             return datetime.now().strftime("%Y-%m-%d")
+    
+    def _is_high_quality_news(self, title: str, text: str) -> bool:
+        """檢查是否為高質量財經新聞"""
+        combined_text = f"{title} {text}"
+        
+        # 高價值關鍵字
+        high_value_keywords = {
+            '營收', '財報', '季報', '年報', '獲利', '成長', '展望', '預期',
+            '技術', '研發', '創新', '合作', '投資', '擴廠', '產能', '訂單',
+            '客戶', '市場', '分析', '評論', '預測', '趨勢', '政策', '法規'
+        }
+        
+        # 計算高價值關鍵字出現次數
+        high_value_count = sum(1 for keyword in high_value_keywords if keyword in combined_text)
+        
+        # 如果包含2個以上高價值關鍵字，認為是高質量新聞
+        return high_value_count >= 2
     
     def get_filtering_stats(self, original_count: int, filtered_count: int) -> Dict:
         """獲取過濾統計信息"""
