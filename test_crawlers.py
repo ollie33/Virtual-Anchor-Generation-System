@@ -125,6 +125,7 @@ def quick_test():
         if stock_name == "台積電" and 'moneydj_news' in locals():
             print(f"MoneyDJ 爬蟲: {len(moneydj_news)} 篇新聞")
         
+
     except Exception as e:
         print(f"❌ 快速測試失敗: {e}")
 

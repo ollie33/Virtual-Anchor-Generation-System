@@ -81,10 +81,10 @@ class NewsFilter:
     
     def _is_relevant_news(self, news: NewsItem, stock_name: str, 
                           min_length: int, max_length: int) -> bool:
-        """判斷新聞是否相關"""
+        """判斷新聞是否相關 - 放寬規則，只要與股票相關就保留"""
         
         # 1. 檢查內容長度（進一步降低要求）
-        if len(news.text) < 20:  # 從 50 降低到 20
+        if len(news.text) < 10:  # 從 20 降低到 10
             return False
         
         # 2. 檢查標題是否包含股票名稱（優先保留）
@@ -99,28 +99,33 @@ class NewsFilter:
         if self._contains_finance_keywords(news.title, news.text):
             return True
         
-        # 5. 檢查是否包含明顯無關內容
+        # 5. 檢查是否包含明顯無關內容（保留這個檢查）
         if self._contains_irrelevant_keywords(news.title, news.text):
             return False
         
-        # 6. 如果包含股票相關關鍵字，也保留
-        stock_related_keywords = {'台積電', 'TSMC', '2330', '半導體', '晶片', '晶圓', '代工'}
+        # 6. 如果包含通用財經關鍵字，也保留（適用於所有股票）
+        general_finance_keywords = {'財經', '股市', '投資', '股價', '財報', '營收', '獲利', '成長', 
+                                   '公告', '股利', '除權', '除息', '漲停', '跌停', '成交量', '成交額'}
         combined_text = f"{news.title} {news.text}"
-        if any(keyword in combined_text for keyword in stock_related_keywords):
+        if any(keyword in combined_text for keyword in general_finance_keywords):
             return True
         
-        # 7. 檢查是否為高質量財經新聞（排除低價值內容）
-        if self._is_high_quality_news(news.title, news.text):
+        # 7. 移除高質量財經新聞的嚴格要求，先保留所有相關內容
+        # if self._is_high_quality_news(news.title, news.text):
+        #     return True
+        
+        # 8. 降低長度要求，保留更多內容
+        if len(news.text) > 50:  # 從 200 降低到 50
             return True
         
-        # 8. 如果沒有明顯問題，保留較長的新聞
-        if len(news.text) > 200:
-            return True
+        # 9. 暫時移除低價值內容的過濾，先保留所有相關內容
+        # low_value_keywords = {'權證', '認購', '終止', '上市', '排行', '404', '移除', '檔案', '目錄'}
+        # if any(keyword in news.title or keyword in news.text for keyword in low_value_keywords):
+        #     return False
         
-        # 9. 排除低價值內容
-        low_value_keywords = {'權證', '認購', '終止', '上市', '排行', '404', '移除', '檔案', '目錄'}
-        if any(keyword in news.title or keyword in news.text for keyword in low_value_keywords):
-            return False
+        # 10. 如果沒有明顯問題，保留較短的新聞
+        if len(news.text) > 20:
+            return True
         
         return False
     

@@ -26,6 +26,7 @@ sys.path.append(str(Path(__file__).parent))
 from crawler import CrawlerManager
 from crawler.yahoo_crawler import YahooCrawler
 from crawler.moneydj_crawler import MoneyDJCrawler
+# from crawler.anue import AnueCrawler  # 暫時移除鉅亨網爬蟲
 from preprocessing.filter import NewsFilter, ContentAnalyzer
 from embedding.chunker import SmartChunker
 from embedding import EmbeddingManager
@@ -34,6 +35,10 @@ from tech_analysis.indicator_analysis import TechnicalAnalyzer
 from tech_analysis.chart_generator import ChartGenerator
 from retrieval.rag_query import RAGQueryManager
 from generation import ScriptGenerator
+
+# 新增：簡化分塊嵌入依賴
+import numpy as np
+from sentence_transformers import SentenceTransformer
 
 class VirtualAnchorSystem:
     """虛擬財經主播系統"""
@@ -58,13 +63,18 @@ class VirtualAnchorSystem:
         """載入默認配置"""
         return {
             "output_dir": "output",
+            # 使用 intfloat/multilingual-e5-base (768維) - 多語言模型，中文財經新聞表現穩定
             "embedding_model": "intfloat/multilingual-e5-base",
             "chunk_size": 512,
             "chunk_overlap": 50,
             "vector_db_type": "IVF",
             "news_limit": 10,
             "chart_output_dir": "charts",
-            "script_output_dir": "scripts"
+            "script_output_dir": "scripts",
+            # 簡化 split+embed 流程開關與設定
+            "use_simple_split_embed": True,
+            "simple_embed_model": "intfloat/multilingual-e5-base",
+            "min_chunk_len": 20
         }
     
     def _init_modules(self):
@@ -75,23 +85,30 @@ class VirtualAnchorSystem:
         self.crawler_manager = CrawlerManager()
         self.crawler_manager.register_crawler(YahooCrawler())
         self.crawler_manager.register_crawler(MoneyDJCrawler())
+        # self.crawler_manager.register_crawler(AnueCrawler())  # 暫時移除鉅亨網爬蟲
         
         # 新聞過濾器
         self.news_filter = NewsFilter()
         self.content_analyzer = ContentAnalyzer()
         
-        # 文本分塊器
+        # 文本分塊器（保留，以備切換回原流程）
         self.chunker = SmartChunker(
             chunk_size=self.config["chunk_size"],
             chunk_overlap=self.config["chunk_overlap"]
         )
         
-        # 嵌入管理器
+        # 嵌入管理器（沿用保存功能）
         self.embedding_manager = EmbeddingManager(
-            model_name=self.config.get("embedding_model", "intfloat/multilingual-e5-base"),
+            model_name=self.config.get("embedding_model"),
             chunk_size=self.config["chunk_size"],
             chunk_overlap=self.config["chunk_overlap"]
         )
+        
+        # 簡化 split+embed 模型
+        if self.config.get("use_simple_split_embed", True):
+            self.simple_embedder = SentenceTransformer(self.config["simple_embed_model"])
+        else:
+            self.simple_embedder = None
         
         # 技術分析器
         self.technical_analyzer = TechnicalAnalyzer()
@@ -108,22 +125,67 @@ class VirtualAnchorSystem:
         
         print("✅ 所有模組初始化完成")
     
-    def run_full_pipeline(self, stock_name: str, stock_symbol: str = None) -> Dict[str, Any]:
+    def _split_and_embed(self, news_list: List[Any]) -> (np.ndarray, List[str], List[Dict[str, Any]]):
+        """按換行切分(>min_chunk_len)，使用簡化模型嵌入，回傳向量/ID/metadata"""
+        min_len = int(self.config.get("min_chunk_len", 20))
+        chunks: List[str] = []
+        metadata: List[Dict[str, Any]] = []
+        for news in news_list:
+            if not news:
+                continue
+            title = getattr(news, 'title', None) or news.get('title')
+            text = getattr(news, 'text', None) or news.get('text')
+            url = getattr(news, 'url', None) or news.get('url')
+            date = getattr(news, 'date', None) or news.get('date')
+            source = getattr(news, 'source', None) or news.get('source')
+            if not text:
+                continue
+            parts = [p.strip() for p in str(text).split("\n") if len(p.strip()) >= min_len]
+            if not parts and len(text.strip()) >= min_len:
+                parts = [text.strip()]
+            for p in parts:
+                chunks.append(p)
+                metadata.append({
+                    "title": title,
+                    "chunk": p,
+                    "url": url,
+                    "date": date,
+                    "source": source
+                })
+        if not chunks:
+            return np.empty((0, 0), dtype=np.float32), [], []
+        vecs = self.simple_embedder.encode(chunks)
+        vecs = np.array(vecs, dtype=np.float32)
+        chunk_ids = [f"chunk_{i}" for i in range(len(chunks))]
+        return vecs, chunk_ids, metadata
+    
+    def run_full_pipeline(self, stock_name: str, stock_symbol: str = None, 
+                          start_date: Optional[str] = None, 
+                          end_date: Optional[str] = None) -> Dict[str, Any]:
         """
         運行完整的處理流程
         
         Args:
             stock_name: 股票名稱
             stock_symbol: 股票代號
+            start_date: 開始日期 (YYYY-MM-DD 格式)
+            end_date: 結束日期 (YYYY-MM-DD 格式)
             
-        Returns:
+            Returns:
             Dict: 處理結果
         """
         print(f"🚀 開始為 {stock_name} 運行完整處理流程...")
         
+        # 顯示時間區間信息
+        if start_date or end_date:
+            date_range = f"時間區間: {start_date or '不限'} 至 {end_date or '不限'}"
+            print(f"📅 {date_range}")
+        
         result = {
             "stock_name": stock_name,
             "stock_symbol": stock_symbol,
+            "start_date": start_date,
+            "end_date": end_date,
             "timestamp": datetime.now().isoformat(),
             "status": "processing"
         }
@@ -133,7 +195,9 @@ class VirtualAnchorSystem:
             print("\n📰 步驟 1: 爬取新聞...")
             news_list = self.crawler_manager.crawl_all_sources(
                 stock_name, 
-                limit=self.config["news_limit"]
+                limit=self.config["news_limit"],
+                start_date=start_date,
+                end_date=end_date
             )
             result["news_count"] = len(news_list)
             
@@ -150,24 +214,33 @@ class VirtualAnchorSystem:
             content_analysis = self.content_analyzer.analyze_news_content(filtered_news)
             result["content_analysis"] = content_analysis
             
-            # 4. 文本分塊
-            print("\n✂️ 步驟 4: 文本分塊...")
-            chunks = self.chunker.chunk_news(filtered_news)
-            result["chunk_count"] = len(chunks)
+            # 4/5. 分塊 + 嵌入（使用簡化流程）
+            if self.config.get("use_simple_split_embed", True):
+                print("\n✂️ 步驟 4: 文本分塊(換行, >min_len)...")
+                print("\n🔢 步驟 5: 文本嵌入(簡化模型)...")
+                embeddings, chunk_ids, metadata = self._split_and_embed(filtered_news)
+            else:
+                # 回退舊流程
+                print("\n✂️ 步驟 4: 文本分塊...")
+                chunks = self.chunker.chunk_news(filtered_news)
+                result["chunk_count"] = len(chunks)
+                print("\n🔢 步驟 5: 文本嵌入...")
+                embeddings, chunk_ids, metadata = self.embedding_manager.embed_chunks(chunks)
             
-            # 5. 文本嵌入
-            print("\n🔢 步驟 5: 文本嵌入...")
-            embeddings, chunk_ids, metadata = self.embedding_manager.embed_chunks(chunks)
-            result["embedding_dim"] = embeddings.shape[1] if len(embeddings) > 0 else 0
+            result["chunk_count"] = int(embeddings.shape[0]) if embeddings.size else 0
+            result["embedding_dim"] = int(embeddings.shape[1]) if embeddings.size else 0
             
             # 6. 構建向量資料庫
             print("\n🗄️ 步驟 6: 構建向量資料庫...")
             vector_db_path = self.output_dir / "vector_db"
             self.embedding_manager.save_embeddings(embeddings, chunk_ids, metadata, str(vector_db_path))
             
-            vector_db = VectorDatabase(embeddings.shape[1], self.config["vector_db_type"])
-            vector_db.build_index(embeddings, metadata, chunk_ids)
-            vector_db.save_database(str(vector_db_path))
+            vector_db = VectorDatabase(result["embedding_dim"], self.config["vector_db_type"])
+            if result["chunk_count"] > 0:
+                vector_db.build_index(embeddings, metadata, chunk_ids)
+                vector_db.save_database(str(vector_db_path))
+            else:
+                print("⚠️ 無可用文本塊，略過索引構建")
             
             # 7. 技術分析
             print("\n📈 步驟 7: 技術分析...")
@@ -189,7 +262,7 @@ class VirtualAnchorSystem:
             else:
                 result["technical_analysis"] = {"error": "未提供股票代號"}
             
-            # 8. RAG 檢索
+            # 8. RAG 檢索（與簡化模型一致的 embedding_model 已在默認配置調整）
             print("\n🔍 步驟 8: RAG 檢索...")
             rag_manager = RAGQueryManager(str(vector_db_path), self.config["embedding_model"])
             
@@ -298,8 +371,37 @@ def main():
         stock_symbol = None
         print("⚠️ 未提供股票代號，將使用模擬技術分析數據")
     
+    # 詢問時間區間
+    use_date_range = input("是否要指定時間區間？(y/n，預設 n): ").strip().lower()
+    start_date = None
+    end_date = None
+    
+    if use_date_range == 'y':
+        start_date = input("請輸入開始日期 (YYYY-MM-DD 格式，可選): ").strip()
+        if not start_date:
+            start_date = None
+        
+        end_date = input("請輸入結束日期 (YYYY-MM-DD 格式，可選): ").strip()
+        if not end_date:
+            end_date = None
+        
+        # 驗證日期格式
+        if start_date:
+            try:
+                datetime.strptime(start_date, "%Y-%m-%d")
+            except ValueError:
+                print("❌ 開始日期格式錯誤，使用預設值")
+                start_date = None
+        
+        if end_date:
+            try:
+                datetime.strptime(end_date, "%Y-%m-%d")
+            except ValueError:
+                print("❌ 結束日期格式錯誤，使用預設值")
+                end_date = None
+    
     # 運行完整流程
-    result = system.run_full_pipeline(stock_name, stock_symbol)
+    result = system.run_full_pipeline(stock_name, stock_symbol, start_date, end_date)
     
     # 顯示結果摘要
     print("\n" + "=" * 60)

@@ -19,123 +19,276 @@ class YahooCrawler(BaseCrawler):
     """Yahoo 財經新聞爬蟲"""
     
     def __init__(self):
-        super().__init__("Yahoo")
-        self.base_url = "https://tw.news.search.yahoo.com"
+        self.base_url = "https://tw.news.yahoo.com"
         self.headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
         }
     
-    def is_valid_news_url(self, url: str) -> bool:
-        """判斷是否為有效的新聞 URL"""
-        invalid_patterns = [
-            r'search\.yahoo\.com',
-            r'login\.yahoo\.com',
-            r'preferences\.yahoo\.com',
-            r'bid\.yahoo\.com',
-            r'dictionary\.yahoo\.com',
-            r'images\.search\.yahoo\.com',
-            r'video\.search\.yahoo\.com',
-            r'\.bcrumb=',
-            r'RK=\d+',
-            r'RS=[A-Za-z0-9]+',
-            r'fr2=',
-            r'piv-web',
-            r'pref_done=',
-            r'\.done=',
-            r'pspid=',
-            r'activity='
-        ]
+    def crawl_news(self, stock_name: str, limit: int = 10, 
+                   start_date: Optional[str] = None, 
+                   end_date: Optional[str] = None) -> List[NewsItem]:
+        """
+        爬取 Yahoo 新聞
         
-        for pattern in invalid_patterns:
-            if re.search(pattern, url):
-                return False
+        Args:
+            stock_name: 股票名稱
+            limit: 爬取篇數限制
+            start_date: 開始日期 (YYYY-MM-DD 格式)
+            end_date: 結束日期 (YYYY-MM-DD 格式)
+            
+        Returns:
+            List[NewsItem]: 新聞列表
+        """
+        print(f"🔍 開始從 Yahoo 爬取 {stock_name} 的新聞...")
         
-        valid_patterns = [
-            r'tw\.news\.yahoo\.com',
-            r'news\.yahoo\.com'
-        ]
+        try:
+            # 構建搜尋關鍵字
+            search_keywords = self._build_search_keywords(stock_name)
+            
+            all_news = []
+            for keyword in search_keywords[:3]:  # 限制關鍵字數量
+                try:
+                    news_list = self._search_news(keyword, limit // len(search_keywords), start_date, end_date)
+                    all_news.extend(news_list)
+                    time.sleep(random.uniform(1, 2))  # 避免過於頻繁
+                except Exception as e:
+                    print(f"⚠️ 搜尋關鍵字 '{keyword}' 失敗: {e}")
+                    continue
+            
+            # 去重和排序
+            unique_news = self._remove_duplicates(all_news)
+            unique_news.sort(key=lambda x: x.date, reverse=True)
+            
+            # 限制數量
+            final_news = unique_news[:limit]
+            
+            print(f"🎉 Yahoo 爬取完成，共獲得 {len(final_news)} 篇相關新聞")
+            return final_news
+            
+        except Exception as e:
+            print(f"❌ Yahoo 爬取失敗: {e}")
+            return []
+    
+    def _build_search_keywords(self, stock_name: str) -> List[str]:
+        """構建搜尋關鍵字"""
+        keywords = [stock_name]
         
-        for pattern in valid_patterns:
-            if re.search(pattern, url):
+        # 如果是台積電，添加相關關鍵字
+        if "台積電" in stock_name or "TSMC" in stock_name.upper():
+            keywords.extend(["台積電", "TSMC", "半導體", "晶圓代工"])
+        elif "聯發科" in stock_name or "MTK" in stock_name.upper():
+            keywords.extend(["聯發科", "MTK", "IC設計", "手機晶片"])
+        elif "鴻海" in stock_name or "Foxconn" in stock_name.upper():
+            keywords.extend(["鴻海", "Foxconn", "代工", "電子製造"])
+        
+        return keywords
+    
+    def _search_news(self, keyword: str, limit: int, 
+                     start_date: Optional[str] = None, 
+                     end_date: Optional[str] = None) -> List[NewsItem]:
+        """搜尋新聞"""
+        news_list = []
+        
+        try:
+            # 構建搜尋 URL
+            encoded_keyword = urllib.parse.quote(keyword)
+            search_url = f"{self.base_url}/search?p={encoded_keyword}"
+            
+            print(f"   搜尋 URL: {search_url}")
+            
+            response = requests.get(search_url, headers=self.headers, timeout=15)
+            response.encoding = 'utf-8'
+            
+            if response.status_code != 200:
+                print(f"⚠️ 搜尋請求失敗，狀態碼: {response.status_code}")
+                return news_list
+            
+            soup = BeautifulSoup(response.text, 'html.parser')
+            
+            # 解析新聞列表 - 修復選擇器
+            news_items = soup.find_all('li', class_='StreamMegaItem') or \
+                        soup.find_all('div', class_='news-item') or \
+                        soup.find_all('div', class_='item') or \
+                        soup.find_all('article')
+            
+            # 添加調試信息
+            print(f"   找到新聞項目: {len(news_items)} 個")
+            if len(news_items) == 0:
+                # 嘗試其他選擇器
+                alt_items = soup.find_all('li') or soup.find_all('div')
+                print(f"   嘗試其他選擇器找到: {len(alt_items)} 個項目")
+                
+                # 檢查頁面內容
+                if '台積電' in response.text:
+                    print("   ✅ 頁面包含搜尋關鍵字")
+                else:
+                    print("   ❌ 頁面不包含搜尋關鍵字")
+            
+            for item in news_items[:limit]:
+                try:
+                    news_item = self._parse_news_item(item, keyword, start_date, end_date)
+                    if news_item:
+                        news_list.append(news_item)
+                except Exception as e:
+                    continue
+            
+        except Exception as e:
+            print(f"⚠️ 搜尋新聞失敗: {e}")
+        
+        return news_list
+    
+    def _parse_news_item(self, item, keyword: str, 
+                         start_date: Optional[str] = None, 
+                         end_date: Optional[str] = None) -> Optional[NewsItem]:
+        """解析新聞項目"""
+        try:
+            # 嘗試多種可能的標籤結構
+            title_elem = item.find('h3') or item.find('h2') or item.find('h1') or \
+                        item.find('a', class_='title') or item.find('a')
+            
+            if not title_elem:
+                return None
+            
+            title = title_elem.get_text(strip=True)
+            if not title or len(title) < 5:
+                return None
+            
+            # 檢查相關性
+            if not self._is_relevant_news(title, "", keyword):
+                return None
+            
+            # 獲取連結
+            link_elem = item.find('a')
+            if not link_elem:
+                return None
+            
+            url = link_elem.get('href')
+            if url and not url.startswith('http'):
+                url = self.base_url + url
+            
+            # 獲取日期
+            date_elem = item.find('time') or item.find('span', class_='date') or \
+                        item.find('div', class_='date')
+            date_str = date_elem.get_text(strip=True) if date_elem else ""
+            parsed_date = self._parse_date(date_str)
+            
+            # 檢查日期範圍
+            if start_date and parsed_date < start_date:
+                return None
+            if end_date and parsed_date > end_date:
+                return None
+            
+            # 獲取摘要
+            summary_elem = item.find('p', class_='summary') or item.find('div', class_='summary') or \
+                          item.find('p') or item.find('div', class_='content')
+            summary = summary_elem.get_text(strip=True) if summary_elem else ""
+            
+            # 如果沒有摘要，嘗試從標題生成
+            if not summary:
+                summary = f"{title} - 相關財經新聞"
+            
+            return NewsItem(
+                title=title,
+                text=summary,
+                url=url,
+                date=parsed_date,
+                source="Yahoo"
+            )
+            
+        except Exception as e:
+            return None
+    
+    def _parse_date(self, date_str: str) -> str:
+        """解析日期"""
+        if not date_str:
+            return datetime.now().strftime("%Y-%m-%d")
+        
+        try:
+            # 嘗試多種日期格式
+            date_patterns = [
+                r'(\d{4})/(\d{1,2})/(\d{1,2})',
+                r'(\d{4})-(\d{1,2})-(\d{1,2})',
+                r'(\d{1,2})/(\d{1,2})/(\d{4})',
+                r'(\d{1,2})-(\d{1,2})-(\d{4})'
+            ]
+            
+            for pattern in date_patterns:
+                match = re.search(pattern, date_str)
+                if match:
+                    if len(match.group(1)) == 4:  # 年份在前
+                        year, month, day = match.groups()
+                    else:  # 年份在後
+                        day, month, year = match.groups()
+                    
+                    return f"{year}-{month.zfill(2)}-{day.zfill(2)}"
+            
+            # 如果都無法解析，返回當前日期
+            return datetime.now().strftime("%Y-%m-%d")
+            
+        except Exception:
+            return datetime.now().strftime("%Y-%m-%d")
+    
+    def _is_relevant_news(self, title: str, text: str, stock_name: str) -> bool:
+        """檢查新聞相關性"""
+        if not title or not stock_name:
+            return False
+        
+        # 檢查標題是否包含股票名稱
+        if stock_name in title:
+            return True
+        
+        # 檢查是否包含股票代號
+        stock_codes = self._get_stock_codes(stock_name)
+        for code in stock_codes:
+            if code in title:
                 return True
+        
+        # 檢查是否為財經相關新聞
+        finance_keywords = ['財經', '股市', '投資', '股價', '財報', '營收', '獲利', '成長']
+        if any(keyword in title for keyword in finance_keywords):
+            return True
         
         return False
     
-    def get_news_urls(self, stock_name: str, limit: int = 30) -> List[str]:
-        """獲取新聞 URL 列表"""
-        encoded_name = urllib.parse.quote(stock_name)
-        search_url = f"{self.base_url}/search?p={encoded_name}"
+    def _get_stock_codes(self, stock_name: str) -> List[str]:
+        """獲取股票代號"""
+        stock_code_map = {
+            "台積電": ["2330", "TSMC"],
+            "聯發科": ["2454", "MTK"],
+            "鴻海": ["2317", "Foxconn"],
+            "大立光": ["3008"],
+            "聯電": ["2303", "UMC"],
+            "中華電": ["2412", "CHT"],
+            "台達電": ["2308", "Delta"],
+            "南亞科": ["2408", "Nanya"],
+            "華碩": ["2357", "ASUS"],
+            "宏碁": ["2353", "Acer"]
+        }
         
-        try:
-            response = requests.get(search_url, headers=self.headers, timeout=10)
-            response.encoding = 'utf-8'
-            soup = BeautifulSoup(response.text, "html.parser")
-            
-            raw_links = []
-            
-            # 尋找 Yahoo 新聞的跳轉連結
-            redirect_links = [a["href"] for a in soup.find_all("a", href=True) 
-                            if "r.search.yahoo.com" in a["href"]]
-            raw_links.extend(redirect_links)
-            
-            # 直接尋找新聞連結
-            news_links = [a["href"] for a in soup.find_all("a", href=True) 
-                         if "tw.news.yahoo.com" in a["href"]]
-            raw_links.extend(news_links)
-            
-            # 去重並解析真實 URL
-            news_urls = []
-            seen = set()
-            
-            for raw_url in raw_links:
-                try:
-                    if "r.search.yahoo.com" in raw_url:
-                        match = re.search(r"RU=(https%3a%2f%2ftw\.news\.yahoo\.com[^\&]+)", raw_url)
-                        if match:
-                            real_url = urllib.parse.unquote(match.group(1))
-                            if real_url not in seen and self.is_valid_news_url(real_url):
-                                seen.add(real_url)
-                                news_urls.append(real_url)
-                    elif raw_url.startswith("http") and raw_url not in seen and self.is_valid_news_url(raw_url):
-                        seen.add(raw_url)
-                        news_urls.append(raw_url)
-                except Exception:
-                    continue
-            
-            return news_urls[:limit]
-            
-        except Exception as e:
-            print(f"❌ 獲取新聞 URL 失敗: {e}")
-            return []
+        return stock_code_map.get(stock_name, [])
     
-    def extract_news_content(self, url: str) -> Optional[tuple]:
+    def _remove_duplicates(self, news_list: List[NewsItem]) -> List[NewsItem]:
+        """去除重複新聞"""
+        seen_titles = set()
+        unique_news = []
+        
+        for news in news_list:
+            # 簡化標題進行去重
+            simple_title = re.sub(r'[^\w\s]', '', news.title.lower())
+            if simple_title not in seen_titles:
+                seen_titles.add(simple_title)
+                unique_news.append(news)
+        
+        return unique_news
+    
+    def _extract_content(self, url: str) -> Optional[str]:
         """提取新聞內容"""
         try:
             response = requests.get(url, headers=self.headers, timeout=10)
             response.encoding = 'utf-8'
             soup = BeautifulSoup(response.text, "html.parser")
             
-            # 提取標題
-            title = ""
-            title_selectors = [
-                'h1',
-                'h1.article-title',
-                'h1.title',
-                'h2.article-title',
-                'h2.title'
-            ]
-            
-            for selector in title_selectors:
-                title_elem = soup.select_one(selector)
-                if title_elem:
-                    title = title_elem.get_text(strip=True)
-                    break
-            
-            if not title:
-                title = soup.title.get_text(strip=True) if soup.title else "無標題"
-            
             # 提取內容
-            content = ""
             content_selectors = [
                 'div.article-content',
                 'div.content',
@@ -153,111 +306,11 @@ class YahooCrawler(BaseCrawler):
                     for tag in content_elem.find_all(['script', 'style', 'img', 'iframe']):
                         tag.decompose()
                     content = content_elem.get_text(strip=True)
-                    break
+                    if content:
+                        return content[:2000] + "..." if len(content) > 2000 else content
             
-            # 如果沒有找到特定內容區塊，嘗試其他方法
-            if not content:
-                # 尋找包含大量文字的 div
-                all_divs = soup.find_all('div')
-                for div in all_divs:
-                    text = div.get_text(strip=True)
-                    if len(text) > 200:
-                        content = text
-                        break
-            
-            # 清理文本
-            if content:
-                content = re.sub(r'\s+', ' ', content)
-                if len(content) > 2000:
-                    content = content[:2000] + "..."
-            
-            # 提取日期
-            date = ""
-            date_selectors = [
-                'time',
-                'span.date',
-                'span.time',
-                'div.date',
-                'div.time'
-            ]
-            
-            for selector in date_selectors:
-                date_elem = soup.select_one(selector)
-                if date_elem:
-                    date_text = date_elem.get_text(strip=True)
-                    if date_text:
-                        date = date_text
-                        break
-            
-            if not date:
-                date = datetime.now().strftime("%Y-%m-%d")
-            
-            return title, content, date
+            return None
             
         except Exception as e:
             print(f"❌ 提取新聞內容失敗 {url}: {e}")
             return None
-    
-    def crawl_news(self, stock_name: str, limit: int = 10, 
-                   start_date: Optional[str] = None, 
-                   end_date: Optional[str] = None) -> List[NewsItem]:
-        """
-        爬取新聞
-        
-        Args:
-            stock_name: 股票名稱或代號
-            limit: 限制篇數
-            start_date: 開始日期 (YYYY-MM-DD)
-            end_date: 結束日期 (YYYY-MM-DD)
-            
-        Returns:
-            List[NewsItem]: 新聞列表
-        """
-        print(f"🔍 開始從 Yahoo 爬取 {stock_name} 的新聞...")
-        
-        news_list = []
-        urls = self.get_news_urls(stock_name, limit * 2)  # 獲取更多URL以備過濾
-        
-        for i, url in enumerate(urls):
-            if len(news_list) >= limit:
-                break
-            
-            print(f"📰 正在處理第 {i+1}/{len(urls)} 篇新聞...")
-            
-            result = self.extract_news_content(url)
-            if result:
-                title, content, date = result
-                
-                # 檢查內容是否相關
-                if self._is_relevant_content(stock_name, title, content):
-                    news_item = NewsItem(
-                        title=title,
-                        text=content,
-                        url=url,
-                        date=date,
-                        source=self.source_name
-                    )
-                    news_list.append(news_item)
-                    print(f"✅ 成功提取: {title[:50]}...")
-                else:
-                    print(f"⚠️ 內容不相關，跳過: {title[:50]}...")
-            
-            # 避免請求過於頻繁
-            time.sleep(random.uniform(1, 3))
-        
-        print(f"🎉 Yahoo 爬取完成，共獲得 {len(news_list)} 篇相關新聞")
-        return news_list
-    
-    def _is_relevant_content(self, stock_name: str, title: str, content: str) -> bool:
-        """檢查內容是否與股票相關"""
-        # 檢查標題和內容是否包含股票名稱
-        if stock_name in title or stock_name in content:
-            return True
-        
-        # 檢查是否為財經相關內容
-        finance_keywords = ['股價', '股票', '投資', '財經', '股市', '證券', '基金', '理財']
-        for keyword in finance_keywords:
-            if keyword in title or keyword in content:
-                return True
-        
-        return False

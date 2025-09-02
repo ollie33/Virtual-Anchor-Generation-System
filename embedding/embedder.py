@@ -295,6 +295,21 @@ class EmbeddingManager:
             json.dump(config, f, ensure_ascii=False, indent=2)
         print(f"✅ 配置信息已保存到: {config_path}")
     
+    def embed_single_text(self, text: str) -> np.ndarray:
+        """
+        嵌入單個文本
+        
+        Args:
+            text: 要嵌入的文本
+            
+        Returns:
+            np.ndarray: 文本向量
+        """
+        if not self.embedder:
+            raise RuntimeError("嵌入器未初始化")
+        
+        return self.embedder.embed_single_text(text)
+    
     def load_embeddings(self, input_dir: str) -> tuple:
         """載入嵌入結果"""
         input_path = Path(input_dir)

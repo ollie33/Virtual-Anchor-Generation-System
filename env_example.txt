@@ -7,3 +7,4 @@ OPENAI_API_KEY=your-openai-api-key-here
 # EMBEDDER_TYPE=sentence_transformer
 # CHUNK_SIZE=512
 # NEWS_LIMIT=10
+
