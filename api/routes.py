@@ -1,1 +1,0 @@
-#定義每個 endpoint，例如 /generate-script

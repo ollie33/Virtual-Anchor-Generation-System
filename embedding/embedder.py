@@ -202,17 +202,19 @@ class TFIDFEmbedder(TextEmbedder):
 class EmbeddingManager:
     """嵌入管理器，統一管理文本嵌入功能"""
     
-    def __init__(self, model_name: str = "intfloat/multilingual-e5-base", 
+    def __init__(self, embedder_type: str = "sentence_transformer", 
+                 model_name: str = "intfloat/multilingual-e5-base", 
                  chunk_size: int = 500, chunk_overlap: int = 50):
         """
         初始化嵌入管理器
         
         Args:
+            embedder_type: 嵌入器類型，默認使用 sentence_transformer
             model_name: 嵌入模型名稱，默認使用 multilingual-e5-base
             chunk_size: 文本塊大小
             chunk_overlap: 文本塊重疊大小
         """
-        self.embedder_type = "sentence_transformer" # 默認使用 Sentence Transformer
+        self.embedder_type = embedder_type
         self.embedder = None
         self._init_embedder(model_name=model_name, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     
@@ -224,7 +226,13 @@ class EmbeddingManager:
         elif self.embedder_type == "tfidf":
             self.embedder = TFIDFEmbedder()
         else:
-            raise ValueError(f"不支持的嵌入器類型: {self.embedder_type}")
+            # 如果傳入的是模型名稱而不是嵌入器類型，自動判斷為 sentence_transformer
+            if "/" in self.embedder_type or "multilingual" in self.embedder_type:
+                model_name = self.embedder_type
+                self.embedder_type = "sentence_transformer"
+                self.embedder = SentenceTransformerEmbedder(model_name=model_name)
+            else:
+                raise ValueError(f"不支持的嵌入器類型: {self.embedder_type}")
         
         # 初始化分塊器
         chunk_size = kwargs.get('chunk_size', 500)

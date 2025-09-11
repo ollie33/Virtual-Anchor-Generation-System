@@ -26,8 +26,9 @@ sys.path.append(str(Path(__file__).parent))
 from crawler import CrawlerManager
 from crawler.yahoo_crawler import YahooCrawler
 from crawler.moneydj_crawler import MoneyDJCrawler
-# from crawler.anue import AnueCrawler  # 暫時移除鉅亨網爬蟲
+from crawler.anue import AnueCrawler  # 重新啟用鉅亨網爬蟲
 from preprocessing.filter import NewsFilter, ContentAnalyzer
+from preprocessing.semantic_normalizer import SemanticNormalizer
 from embedding.chunker import SmartChunker
 from embedding import EmbeddingManager
 from embedding.faiss_helper import VectorDatabase
@@ -74,7 +75,7 @@ class VirtualAnchorSystem:
             # 簡化 split+embed 流程開關與設定
             "use_simple_split_embed": True,
             "simple_embed_model": "intfloat/multilingual-e5-base",
-            "min_chunk_len": 20
+                               "min_chunk_len": 45
         }
     
     def _init_modules(self):
@@ -85,11 +86,14 @@ class VirtualAnchorSystem:
         self.crawler_manager = CrawlerManager()
         self.crawler_manager.register_crawler(YahooCrawler())
         self.crawler_manager.register_crawler(MoneyDJCrawler())
-        # self.crawler_manager.register_crawler(AnueCrawler())  # 暫時移除鉅亨網爬蟲
+        self.crawler_manager.register_crawler(AnueCrawler())  # 重新啟用鉅亨網爬蟲
         
         # 新聞過濾器
         self.news_filter = NewsFilter()
         self.content_analyzer = ContentAnalyzer()
+        
+        # 語意標準化處理器
+        self.semantic_normalizer = SemanticNormalizer()
         
         # 文本分塊器（保留，以備切換回原流程）
         self.chunker = SmartChunker(
@@ -130,6 +134,7 @@ class VirtualAnchorSystem:
         min_len = int(self.config.get("min_chunk_len", 20))
         chunks: List[str] = []
         metadata: List[Dict[str, Any]] = []
+        
         for news in news_list:
             if not news:
                 continue
@@ -140,20 +145,34 @@ class VirtualAnchorSystem:
             source = getattr(news, 'source', None) or news.get('source')
             if not text:
                 continue
+                
             parts = [p.strip() for p in str(text).split("\n") if len(p.strip()) >= min_len]
             if not parts and len(text.strip()) >= min_len:
                 parts = [text.strip()]
+                
             for p in parts:
-                chunks.append(p)
+                # 語意標準化處理
+                normalized_chunk = self.semantic_normalizer.normalize_text(p)
+                chunks.append(normalized_chunk)
+                
+                # 提取標準詞彙和分類
+                standard_terms = self.semantic_normalizer.get_standard_terms(p)
+                categorized_terms = self.semantic_normalizer.get_terms_by_category(p)
+                
                 metadata.append({
                     "title": title,
-                    "chunk": p,
+                    "chunk": normalized_chunk,  # 使用標準化後的文本
+                    "original_chunk": p,        # 保留原始文本
+                    "standard_terms": standard_terms,  # 標準詞彙
+                    "categorized_terms": categorized_terms,  # 分類詞彙
                     "url": url,
                     "date": date,
                     "source": source
                 })
+        
         if not chunks:
             return np.empty((0, 0), dtype=np.float32), [], []
+            
         vecs = self.simple_embedder.encode(chunks)
         vecs = np.array(vecs, dtype=np.float32)
         chunk_ids = [f"chunk_{i}" for i in range(len(chunks))]

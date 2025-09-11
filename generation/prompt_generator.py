@@ -72,18 +72,26 @@ class PromptGenerator:
         # 構建精簡的新聞摘要
         news_summary = self._format_news_chunks_optimized(retrieved_chunks)
         
-        # 生成優化後的提示詞 (減少冗餘，保持核心要求)
-        prompt = f"""專業財經主播，播報稿格式，專業親切，800-1200字
+        # 生成優化後的提示詞 (整合技術分析和新聞)
+        prompt = f"""你是一位專業的財經分析師，請為{stock_name}撰寫一份整合性的股票分析報告。
 
-為{stock_name}撰寫財經播報稿：
-
-## 技術面：
+## 技術分析數據：
 {tech_summary}
 
-## 新聞：
+## 相關市場資訊：
 {news_summary}
 
-## 要求：播報稿格式，專業易懂，結合技術面+新聞，800-1200字，口語化"""
+## 分析要求：
+1. 以技術分析為主軸，結合相關新聞資訊
+2. 分析技術指標與市場消息的關聯性
+3. 解釋為什麼會出現這些技術信號
+4. 結合新聞分析對股價的影響
+5. 給出基於技術面和消息面的綜合判斷
+6. 語言要專業但易懂，適合投資者理解
+7. 總字數控制在800-1200字
+8. 以播報稿格式呈現，包含開場、分析、結論
+
+請將技術分析和新聞資訊有機結合，不要分開敘述，而是讓新聞資訊為技術分析提供支撐和解釋。"""
         
         return prompt.strip()
     
@@ -302,25 +310,56 @@ class PromptGenerator:
         return "\n\n".join(formatted)
     
     def _format_news_chunks_optimized(self, retrieved_chunks: List[Dict[str, Any]]) -> str:
-        """格式化新聞片段信息 (優化版 - 減少 token 使用)"""
+        """格式化新聞片段信息 (優化版 - 專注於技術分析相關性)"""
         if not retrieved_chunks:
-            return "無相關新聞"
+            return "無相關市場資訊"
         
-        # 只保留最重要的新聞信息，減少描述性文字
+        # 只保留最重要的新聞信息，專注於對技術分析的支撐
         formatted = []
         for i, chunk in enumerate(retrieved_chunks[:3]):  # 限制最多3條新聞
             text = chunk.get("text", "")
             source = chunk.get("source", "")
             date = chunk.get("date", "")
+            similarity_score = chunk.get("similarity_score", 0)
             
-            # 精簡新聞摘要 (只保留前50個字符)
-            if len(text) > 50:
-                text = text[:50] + "..."
+            # 提取關鍵信息，專注於可能影響技術指標的內容
+            key_info = self._extract_key_market_info(text)
             
-            # 精簡格式：來源+日期+摘要
-            formatted.append(f"{source}({date}): {text}")
+            # 格式：來源+日期+關鍵信息+相關性分數
+            if key_info:
+                formatted.append(f"{source}({date}): {key_info} [相關性: {similarity_score:.2f}]")
+            else:
+                # 如果沒有提取到關鍵信息，使用前100個字符
+                if len(text) > 100:
+                    text = text[:100] + "..."
+                formatted.append(f"{source}({date}): {text} [相關性: {similarity_score:.2f}]")
         
-        return "\n".join(formatted) if formatted else "無相關新聞"
+        return "\n".join(formatted) if formatted else "無相關市場資訊"
+    
+    def _extract_key_market_info(self, text: str) -> str:
+        """提取可能影響技術分析的關鍵市場信息"""
+        # 關鍵詞列表，這些信息可能影響技術指標
+        key_terms = [
+            "外資", "投信", "自營商", "買超", "賣超", "成交量", "成交金額",
+            "漲停", "跌停", "突破", "跌破", "支撐", "阻力", "趨勢",
+            "財報", "營收", "獲利", "EPS", "本益比", "股價", "市值",
+            "產業", "競爭", "合作", "訂單", "產能", "擴廠", "投資"
+        ]
+        
+        # 尋找包含關鍵詞的句子
+        sentences = text.split('。')
+        relevant_sentences = []
+        
+        for sentence in sentences:
+            if any(term in sentence for term in key_terms):
+                relevant_sentences.append(sentence.strip())
+                if len(relevant_sentences) >= 2:  # 最多取2個相關句子
+                    break
+        
+        if relevant_sentences:
+            return '。'.join(relevant_sentences) + '。'
+        else:
+            return ""
     
     def generate_custom_prompt(self, template_type: str, custom_requirements: Dict[str, Any]) -> str:
         """
