@@ -16,7 +16,7 @@ try:
     OPENAI_AVAILABLE = True
 except ImportError:
     OPENAI_AVAILABLE = False
-    print("⚠️ OpenAI 未安裝，將使用模擬模式")
+    print("❌ OpenAI 未安裝，請安裝 openai 套件")
 
 class GPTWriter:
     """GPT 撰稿器"""
@@ -28,17 +28,23 @@ class GPTWriter:
         Args:
             api_key: OpenAI API 金鑰
             model: 使用的模型名稱
+            
+        Raises:
+            ImportError: 當 OpenAI 套件未安裝時
+            ValueError: 當 API 金鑰未提供時
         """
+        if not OPENAI_AVAILABLE:
+            raise ImportError("OpenAI 套件未安裝，請執行: pip install openai")
+        
         self.model = model
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         
-        if OPENAI_AVAILABLE and self.api_key:
-            openai.api_key = self.api_key
-            self.client = openai.OpenAI(api_key=self.api_key)
-            print(f"✅ OpenAI 客戶端初始化成功，使用模型: {model}")
-        else:
-            self.client = None
-            print("⚠️ OpenAI 不可用，將使用模擬模式")
+        if not self.api_key:
+            raise ValueError("OpenAI API 金鑰未提供，請設定 OPENAI_API_KEY 環境變數或傳入 api_key 參數")
+        
+        openai.api_key = self.api_key
+        self.client = openai.OpenAI(api_key=self.api_key)
+        print(f"✅ OpenAI 客戶端初始化成功，使用模型: {model}")
     
     def generate_script(self, prompt: str, max_tokens: int = 2000, 
                        temperature: float = 0.7) -> Dict[str, Any]:
@@ -52,10 +58,10 @@ class GPTWriter:
             
         Returns:
             Dict: 生成結果
+            
+        Raises:
+            Exception: 當 GPT API 調用失敗時
         """
-        if not self.client:
-            return self._generate_mock_script(prompt)
-        
         try:
             print("🔍 正在使用 GPT 生成講稿...")
             
@@ -88,82 +94,8 @@ class GPTWriter:
             
         except Exception as e:
             print(f"❌ GPT 講稿生成失敗: {e}")
-            return {
-                "success": False,
-                "error": str(e),
-                "fallback": True,
-                "generation_time": datetime.now().isoformat()
-            }
+            raise Exception(f"GPT 講稿生成失敗: {e}")
     
-    def _generate_mock_script(self, prompt: str) -> Dict[str, Any]:
-        """生成模擬講稿（當 GPT 不可用時）"""
-        print("⚠️ 使用模擬模式生成講稿")
-        
-        # 簡單的模板生成
-        if "技術分析" in prompt:
-            script = self._generate_technical_script(prompt)
-        elif "市場評論" in prompt:
-            script = self._generate_market_script(prompt)
-        else:
-            script = self._generate_anchor_script(prompt)
-        
-        return {
-            "success": True,
-            "script": script,
-            "model": "mock",
-            "tokens_used": 0,
-            "generation_time": datetime.now().isoformat(),
-            "prompt": prompt,
-            "note": "這是模擬生成的講稿，實際使用時請配置 OpenAI API"
-        }
-    
-    def _generate_technical_script(self, prompt: str) -> str:
-        """生成技術分析講稿"""
-        return """
-【技術分析播報稿】
-
-觀眾朋友大家好，歡迎收看今天的財經播報。
-
-根據技術分析顯示，目前股價呈現震盪整理格局。從移動平均線來看，MA5與MA20呈現多頭排列，顯示短期趨勢向上。MACD指標出現黃金交叉，為多頭信號。RSI指標處於正常區間，沒有超買超賣的疑慮。
-
-從成交量來看，近期成交量有所放大，顯示市場參與度提高。布林通道顯示股價在中軌附近波動，整體處於健康狀態。
-
-綜合技術面分析，建議投資者可以適度關注，但要注意控制倉位，設置止損位。
-
-以上就是今天的技術分析，投資有風險，入市需謹慎，我們明天再見。
-"""
-    
-    def _generate_market_script(self, prompt: str) -> str:
-        """生成市場評論講稿"""
-        return """
-【市場評論播報稿】
-
-各位投資朋友早安，讓我們一起來看看今天的市場動態。
-
-從市場情緒來看，投資者信心有所恢復，成交量溫和放大。技術指標顯示短期趨勢向好，但中長期仍需觀察。市場資金流向顯示機構投資者態度謹慎，散戶投資者熱情較高。
-
-結合基本面分析，建議投資者保持理性，不要追高，可以分批建倉，注意風險控制。
-
-今天的分析就到這裡，感謝您的關注，我們下期再見。
-"""
-    
-    def _generate_anchor_script(self, prompt: str) -> str:
-        """生成財經主播講稿"""
-        return """
-【財經播報稿】
-
-觀眾朋友大家好，我是您的財經主播，今天為您帶來最新的市場分析。
-
-從今日盤面來看，市場呈現震盪上行格局。技術指標顯示短期趨勢向好，但投資者仍需保持謹慎。成交量溫和放大，顯示市場參與度提高。
-
-建議投資者關注以下幾點：
-1. 控制倉位，不要過度槓桿
-2. 設置止損位，控制風險
-3. 關注基本面變化
-4. 保持理性投資心態
-
-以上就是今天的財經播報，投資有風險，入市需謹慎，我們明天再見。
-"""
     
     def generate_script_with_retry(self, prompt: str, max_retries: int = 3, 
                                   **kwargs) -> Dict[str, Any]:
@@ -177,30 +109,28 @@ class GPTWriter:
             
         Returns:
             Dict: 生成結果
+            
+        Raises:
+            Exception: 當所有重試都失敗時
         """
+        last_error = None
+        
         for attempt in range(max_retries):
             try:
                 result = self.generate_script(prompt, **kwargs)
+                return result
                 
-                if result.get("success"):
-                    return result
+            except Exception as e:
+                last_error = e
+                print(f"❌ 第 {attempt + 1} 次嘗試發生錯誤: {e}")
                 
                 if attempt < max_retries - 1:
                     wait_time = (attempt + 1) * 2
-                    print(f"⚠️ 第 {attempt + 1} 次嘗試失敗，等待 {wait_time} 秒後重試...")
+                    print(f"⚠️ 等待 {wait_time} 秒後重試...")
                     time.sleep(wait_time)
-                
-            except Exception as e:
-                print(f"❌ 第 {attempt + 1} 次嘗試發生錯誤: {e}")
-                if attempt < max_retries - 1:
-                    time.sleep(2)
         
         print(f"❌ 經過 {max_retries} 次嘗試後仍然失敗")
-        return {
-            "success": False,
-            "error": "重試次數已達上限",
-            "generation_time": datetime.now().isoformat()
-        }
+        raise Exception(f"GPT 講稿生成失敗，已重試 {max_retries} 次。最後錯誤: {last_error}")
     
     def save_script(self, script_result: Dict[str, Any], output_dir: str = "scripts") -> str:
         """
@@ -293,22 +223,30 @@ class ScriptGenerator:
             
         Returns:
             Dict: 生成的講稿
+            
+        Raises:
+            Exception: 當講稿生成失敗時
         """
-        # 生成提示詞
-        prompt = self.prompt_generator.generate_anchor_prompt(
-            stock_name, technical_analysis, retrieved_chunks, style
-        )
-        
-        # 生成講稿
-        script_result = self.gpt_writer.generate_script_with_retry(prompt)
-        
-        # 添加元數據
-        script_result["stock_name"] = stock_name
-        script_result["style"] = style
-        script_result["technical_analysis"] = technical_analysis
-        script_result["retrieved_chunks_count"] = len(retrieved_chunks)
-        
-        return script_result
+        try:
+            # 生成提示詞
+            prompt = self.prompt_generator.generate_anchor_prompt(
+                stock_name, technical_analysis, retrieved_chunks, style
+            )
+            
+            # 生成講稿
+            script_result = self.gpt_writer.generate_script_with_retry(prompt)
+            
+            # 添加元數據
+            script_result["stock_name"] = stock_name
+            script_result["style"] = style
+            script_result["technical_analysis"] = technical_analysis
+            script_result["retrieved_chunks_count"] = len(retrieved_chunks)
+            
+            return script_result
+            
+        except Exception as e:
+            print(f"❌ 財經講稿生成失敗: {e}")
+            raise Exception(f"財經講稿生成失敗: {e}")
     
     def generate_technical_report(self, stock_name: str, technical_analysis: Dict[str, Any],
                                  retrieved_chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -322,22 +260,30 @@ class ScriptGenerator:
             
         Returns:
             Dict: 生成的報告
+            
+        Raises:
+            Exception: 當報告生成失敗時
         """
-        # 生成提示詞
-        prompt = self.prompt_generator.generate_technical_prompt(
-            stock_name, technical_analysis, retrieved_chunks
-        )
-        
-        # 生成報告
-        report_result = self.gpt_writer.generate_script_with_retry(prompt)
-        
-        # 添加元數據
-        report_result["stock_name"] = stock_name
-        report_result["report_type"] = "technical_analysis"
-        report_result["technical_analysis"] = technical_analysis
-        report_result["retrieved_chunks_count"] = len(retrieved_chunks)
-        
-        return report_result
+        try:
+            # 生成提示詞
+            prompt = self.prompt_generator.generate_technical_prompt(
+                stock_name, technical_analysis, retrieved_chunks
+            )
+            
+            # 生成報告
+            report_result = self.gpt_writer.generate_script_with_retry(prompt)
+            
+            # 添加元數據
+            report_result["stock_name"] = stock_name
+            report_result["report_type"] = "technical_analysis"
+            report_result["technical_analysis"] = technical_analysis
+            report_result["retrieved_chunks_count"] = len(retrieved_chunks)
+            
+            return report_result
+            
+        except Exception as e:
+            print(f"❌ 技術分析報告生成失敗: {e}")
+            raise Exception(f"技術分析報告生成失敗: {e}")
     
     def generate_market_commentary(self, stock_name: str, technical_analysis: Dict[str, Any],
                                   retrieved_chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -351,19 +297,27 @@ class ScriptGenerator:
             
         Returns:
             Dict: 生成的評論
+            
+        Raises:
+            Exception: 當評論生成失敗時
         """
-        # 生成提示詞
-        prompt = self.prompt_generator.generate_market_prompt(
-            stock_name, technical_analysis, retrieved_chunks
-        )
-        
-        # 生成評論
-        commentary_result = self.gpt_writer.generate_script_with_retry(prompt)
-        
-        # 添加元數據
-        commentary_result["stock_name"] = stock_name
-        commentary_result["commentary_type"] = "market_commentary"
-        commentary_result["technical_analysis"] = technical_analysis
-        commentary_result["retrieved_chunks_count"] = len(retrieved_chunks)
-        
-        return commentary_result
+        try:
+            # 生成提示詞
+            prompt = self.prompt_generator.generate_market_prompt(
+                stock_name, technical_analysis, retrieved_chunks
+            )
+            
+            # 生成評論
+            commentary_result = self.gpt_writer.generate_script_with_retry(prompt)
+            
+            # 添加元數據
+            commentary_result["stock_name"] = stock_name
+            commentary_result["commentary_type"] = "market_commentary"
+            commentary_result["technical_analysis"] = technical_analysis
+            commentary_result["retrieved_chunks_count"] = len(retrieved_chunks)
+            
+            return commentary_result
+            
+        except Exception as e:
+            print(f"❌ 市場評論生成失敗: {e}")
+            raise Exception(f"市場評論生成失敗: {e}")

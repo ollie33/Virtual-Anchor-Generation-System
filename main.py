@@ -298,26 +298,30 @@ class VirtualAnchorSystem:
             
             # 9. 生成講稿
             print("\n✍️ 步驟 9: 生成講稿...")
-            if "technical_analysis" in result and "error" not in result["technical_analysis"]:
-                script_result = self.script_generator.generate_financial_script(
-                    stock_name,
-                    result["technical_analysis"],
-                    retrieval_result.get("retrieved_chunks", [])
-                )
-            else:
-                # 技術分析數據不足，記錄警告
-                print("⚠️ 技術分析數據不足，將基於新聞數據生成講稿")
-                technical_analysis_summary = {
-                    "current_price": None,
-                    "price_change": None,
-                    "price_change_pct": None,
-                    "summary": "技術分析數據不足，主要基於新聞分析"
-                }
-                script_result = self.script_generator.generate_financial_script(
-                    stock_name,
-                    technical_analysis_summary,
-                    retrieval_result.get("retrieved_chunks", [])
-                )
+            try:
+                if "technical_analysis" in result and "error" not in result["technical_analysis"]:
+                    script_result = self.script_generator.generate_financial_script(
+                        stock_name,
+                        result["technical_analysis"],
+                        retrieval_result.get("retrieved_chunks", [])
+                    )
+                else:
+                    # 技術分析數據不足，記錄警告
+                    print("⚠️ 技術分析數據不足，將基於新聞數據生成講稿")
+                    technical_analysis_summary = {
+                        "current_price": None,
+                        "price_change": None,
+                        "price_change_pct": None,
+                        "summary": "技術分析數據不足，主要基於新聞分析"
+                    }
+                    script_result = self.script_generator.generate_financial_script(
+                        stock_name,
+                        technical_analysis_summary,
+                        retrieval_result.get("retrieved_chunks", [])
+                    )
+            except Exception as e:
+                print(f"❌ 講稿生成失敗: {e}")
+                raise Exception(f"講稿生成失敗: {e}")
             
             result["script_result"] = script_result
             
@@ -684,8 +688,10 @@ def main():
     if api_key:
         print("✅ 檢測到 OpenAI API 金鑰")
     else:
-        print("⚠️ 未檢測到 OpenAI API 金鑰，將使用模擬模式生成講稿")
-        print("💡 提示：您可以設置環境變數 OPENAI_API_KEY 或創建 .env 文件")
+        print("❌ 未檢測到 OpenAI API 金鑰")
+        print("💡 請設置環境變數 OPENAI_API_KEY 或創建 .env 文件")
+        print("❌ 系統無法運行，請先配置 API 金鑰")
+        return
     
     # 創建系統實例
     system = VirtualAnchorSystem()
@@ -699,7 +705,7 @@ def main():
     stock_symbol = input("請輸入股票代號 (例如: 2330.TW，可選): ").strip()
     if not stock_symbol:
         stock_symbol = None
-        print("⚠️ 未提供股票代號，將使用模擬技術分析數據")
+        print("⚠️ 未提供股票代號，將無法進行技術分析")
     
     # 詢問時間區間
     use_date_range = input("是否要指定時間區間？(y/n，預設 n): ").strip().lower()

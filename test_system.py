@@ -310,17 +310,23 @@ def test_generation_modules():
             }
         ]
         
-        script_result = script_generator.generate_financial_script(
-            "台積電",
-            test_technical_analysis,
-            test_retrieved_chunks
-        )
-        
-        print("✅ 講稿生成測試完成")
-        if script_result.get("success"):
-            print(f"📝 生成字數: {len(script_result.get('script', ''))}")
-        
-        return True
+        try:
+            script_result = script_generator.generate_financial_script(
+                "台積電",
+                test_technical_analysis,
+                test_retrieved_chunks
+            )
+            
+            print("✅ 講稿生成測試完成")
+            if script_result.get("success"):
+                print(f"📝 生成字數: {len(script_result.get('script', ''))}")
+            
+            return True
+            
+        except Exception as e:
+            print(f"⚠️ 講稿生成測試失敗: {e}")
+            print("💡 這可能是因為 OpenAI API 金鑰未設定或網路問題")
+            return False
         
     except Exception as e:
         print(f"❌ 生成模組測試失敗: {e}")
