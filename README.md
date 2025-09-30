@@ -144,7 +144,7 @@ output/
   "script_result": {
     "success": true,
     "script": "【財經播報稿】\n\n觀眾朋友大家好...",
-    "model": "gpt-3.5-turbo"
+    "model": "gpt-4o"
   }
 }
 ```

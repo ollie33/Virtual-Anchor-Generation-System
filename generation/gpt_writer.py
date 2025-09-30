@@ -21,7 +21,7 @@ except ImportError:
 class GPTWriter:
     """GPT 撰稿器"""
     
-    def __init__(self, api_key: str = None, model: str = "gpt-3.5-turbo"):
+    def __init__(self, api_key: str = None, model: str = "gpt-4o"):
         """
         初始化 GPT 撰稿器
         
@@ -196,7 +196,7 @@ class GPTWriter:
 class ScriptGenerator:
     """講稿生成器（整合所有功能）"""
     
-    def __init__(self, api_key: str = None, model: str = "gpt-3.5-turbo"):
+    def __init__(self, api_key: str = None, model: str = "gpt-4o"):
         """
         初始化講稿生成器
         
