@@ -52,8 +52,19 @@ Thumbs.db
 charts/
 
 # Unity 相關文件
-ttt/
 ttt.zip
+
+# Unity 專案中的臨時和生成檔案
+ttt/Library/
+ttt/Logs/
+ttt/UserSettings/
+ttt/Build.app/
+ttt/tt_BurstDebugInformation_DoNotShip/
+ttt/Recordings/
+ttt/audio/
+ttt/script/
+ttt/*.log
+ttt/tempCodeRunnerFile*
 
 # 測試文件
 interactive_test.py

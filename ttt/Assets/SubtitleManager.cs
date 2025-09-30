@@ -1,0 +1,168 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using TMPro;
+using System.IO;
+using System.Text.RegularExpressions;
+using UnityEngine.UI;
+
+public class SubtitleManager : MonoBehaviour
+{
+    public TextMeshProUGUI subtitleText;
+    public string scriptFilePath = "Assets/script/script.txt";
+    public float charsPerSecond = 4.8f;
+
+    private List<string> sentences = new List<string>();
+    private int currentIndex = 0;
+    private RectTransform backgroundRect;
+
+    void Awake()
+    {
+        TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts/GeneratedFont");
+        if (font == null)
+        {
+            Debug.LogError("❌ 找不到 GeneratedFont 字型資產，請確認路徑 Resources/Fonts/GeneratedFont.asset");
+        }
+        else
+        {
+            subtitleText.font = font;
+            Debug.Log("✅ 已套用自製字型 GeneratedFont");
+        }
+        SetupSubtitleBackground();
+    }
+
+    void Start()
+    {
+        LoadScript();
+        StartSubtitles();
+
+        if (subtitleText != null)
+        {
+            subtitleText.color = new Color32(255, 255, 255, 255); // 最白的字體顏色
+            subtitleText.fontStyle = FontStyles.Bold;             // 加粗字體
+            subtitleText.fontSharedMaterial.DisableKeyword("OUTLINE_ON"); // 關閉黑邊
+
+            subtitleText.fontSharedMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0f);
+            subtitleText.fontSharedMaterial.SetColor(ShaderUtilities.ID_OutlineColor, Color.clear);
+
+            RectTransform rect = subtitleText.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(rect.sizeDelta.x + 600f, rect.sizeDelta.y);
+        }
+    }
+
+    void SetupSubtitleBackground()
+    {
+        GameObject backgroundGO = new GameObject("SubtitleBackground");
+        backgroundGO.transform.SetParent(subtitleText.transform.parent, false);
+
+        Image bgImage = backgroundGO.AddComponent<Image>();
+        bgImage.color = new Color(0, 0, 0, 0.4f); // 半透明黑底
+
+        backgroundRect = backgroundGO.GetComponent<RectTransform>();
+        RectTransform subtitleRect = subtitleText.GetComponent<RectTransform>();
+
+        backgroundRect.anchorMin = subtitleRect.anchorMin;
+        backgroundRect.anchorMax = subtitleRect.anchorMax;
+        backgroundRect.pivot = subtitleRect.pivot;
+        backgroundRect.anchoredPosition = subtitleRect.anchoredPosition + new Vector2(0, -10f);;
+        backgroundRect.sizeDelta = subtitleRect.sizeDelta;
+        backgroundGO.transform.SetSiblingIndex(subtitleText.transform.GetSiblingIndex());
+    }
+
+    void Update()
+    {
+        if (backgroundRect != null && subtitleText != null)
+        {
+            float preferredWidth = subtitleText.preferredWidth;
+            float preferredHeight = subtitleText.preferredHeight;
+            float paddingX = 80f;
+            float paddingY = 40f;
+            backgroundRect.sizeDelta = new Vector2(preferredWidth + paddingX, preferredHeight + paddingY);
+        }
+    }
+
+    public void StartSubtitles()
+    {
+        StopAllCoroutines();
+        currentIndex = 0;
+        StartCoroutine(PlaySubtitles());
+    }
+
+    void LoadScript()
+    {
+        if (!File.Exists(scriptFilePath))
+        {
+            Debug.LogError("❌ 找不到講稿檔：" + scriptFilePath);
+            return;
+        }
+
+        string content = File.ReadAllText(scriptFilePath);
+
+        // ⭐ 先把 * 前後加上換行，確保它能被單獨切分
+        content = content.Replace("*", "\n*\n");
+
+        string pattern = @"(?<=[。！？!?，,；;])";
+        string[] split = Regex.Split(content, pattern);
+
+        sentences.Clear();
+        foreach (string s in split)
+        {
+            string trimmed = s.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                sentences.Add("<EMPTY_LINE>");
+            }
+            else
+            {
+                if (trimmed == "*")
+                {
+                    // ⭐ 確保 * 不進入字幕
+                    continue;
+                }
+                sentences.Add(trimmed);
+            }
+        }
+    }
+
+
+    IEnumerator PlaySubtitles()
+    {
+        while (currentIndex < sentences.Count)
+        {
+            string sentence = sentences[currentIndex];
+
+            // 如果是空行，不顯示文字，直接跳過，但記錄影響
+            if (sentence == "<EMPTY_LINE>")
+            {
+                subtitleText.text = "";
+                currentIndex++;
+                continue;
+            }
+
+            subtitleText.text = sentence;
+
+            float duration = sentence.Length / charsPerSecond;
+
+            // ✅ 如果前一句是空行，縮短顯示時間（加快）
+            if (currentIndex > 0 && sentences[currentIndex - 1] == "<EMPTY_LINE>")
+            {
+                duration *= 0.5f;  // 顯示時間縮短 20%，可自行調整
+            }
+
+            // 若下一句很短，就延長目前這句的停留時間
+            if (currentIndex + 1 < sentences.Count)
+            {
+                string next = sentences[currentIndex + 1];
+                if (next.Length <= 3 && next != "<EMPTY_LINE>")
+                {
+                    duration *= 1.2f;
+                }
+            }
+
+            yield return new WaitForSeconds(duration);
+            currentIndex++;
+        }
+        subtitleText.text = "";
+    }
+
+}

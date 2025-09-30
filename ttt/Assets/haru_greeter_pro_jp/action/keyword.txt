@@ -1,0 +1,16 @@
+升	up
+謝謝	end
+成功	good
+失利	bad
+落空	bad
+收黑	bad
+不成	bad
+縮水	bad
+收跌	bad
+降	down 
+放緩	slow
+疲弱	slow
+時間	after
+後續	after
+首先	start
+*	always
