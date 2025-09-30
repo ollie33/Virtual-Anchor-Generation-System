@@ -345,7 +345,318 @@ class VirtualAnchorSystem:
             json.dump(result, f, ensure_ascii=False, indent=2)
         
         print(f"✅ 結果已保存到: {filepath}")
+        
+        # 同時保存講稿為 TXT 格式
+        if "script_result" in result and "script" in result["script_result"]:
+            self._save_script_txt(result)
     
+    def _save_script_txt(self, result: Dict[str, Any]):
+        """保存講稿為 TXT 格式到 Unity 專案（分段保存）"""
+        try:
+            script_content = result["script_result"]["script"]
+            stock_name = result["stock_name"]
+            
+            # 解析講稿為四段
+            paragraphs = self._parse_script_paragraphs(script_content)
+            
+            # 保存到 Unity 專案的 script 資料夾
+            unity_script_dir = Path("ttt/Assets/script")
+            unity_script_dir.mkdir(parents=True, exist_ok=True)
+            
+            # 保存四段講稿
+            for i, paragraph in enumerate(paragraphs, 1):
+                script_filename = f"script_part_{i}.txt"
+                script_path = unity_script_dir / script_filename
+                
+                # 在每段最後加上 * 符號（Unity 動作觸發標記）
+                paragraph_with_marker = paragraph + "\n*"
+                
+                with open(script_path, 'w', encoding='utf-8') as f:
+                    f.write(paragraph_with_marker)
+                
+                print(f"✅ 第{i}段講稿已保存到: {script_path}")
+            
+            # 同時保存完整講稿
+            full_script_path = unity_script_dir / "script_full.txt"
+            full_script_with_marker = script_content + "\n*"
+            with open(full_script_path, 'w', encoding='utf-8') as f:
+                f.write(full_script_with_marker)
+            print(f"✅ 完整講稿已保存到: {full_script_path}")
+            
+            # 在 output 目錄保存備份
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            backup_dir = self.output_dir / f"{stock_name}_script_{timestamp}"
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            
+            for i, paragraph in enumerate(paragraphs, 1):
+                backup_filename = f"script_part_{i}.txt"
+                backup_filepath = backup_dir / backup_filename
+                
+                paragraph_with_marker = paragraph + "\n*"
+                with open(backup_filepath, 'w', encoding='utf-8') as f:
+                    f.write(paragraph_with_marker)
+            
+            # 保存完整講稿備份
+            full_backup_path = backup_dir / "script_full.txt"
+            with open(full_backup_path, 'w', encoding='utf-8') as f:
+                f.write(full_script_with_marker)
+            
+            print(f"✅ 講稿備份已保存到: {backup_dir}")
+            
+        except Exception as e:
+            print(f"⚠️ 保存講稿 TXT 檔案時發生錯誤: {e}")
+    
+    def _parse_script_paragraphs(self, script_content: str) -> List[str]:
+        """解析講稿為四段"""
+        try:
+            # 按照段落分割（以雙換行符分割）
+            paragraphs = [p.strip() for p in script_content.split('\n\n') if p.strip()]
+            
+            # 確保有四段
+            if len(paragraphs) < 4:
+                # 如果段落不足，嘗試其他分割方式
+                paragraphs = [p.strip() for p in script_content.split('\n') if p.strip()]
+                
+                # 如果還是太多段落，合併成四段
+                if len(paragraphs) > 4:
+                    # 簡單合併：前幾段合併為第一段，最後幾段合併為第四段
+                    first_paragraph = ' '.join(paragraphs[:len(paragraphs)//4])
+                    second_paragraph = ' '.join(paragraphs[len(paragraphs)//4:len(paragraphs)//2])
+                    third_paragraph = ' '.join(paragraphs[len(paragraphs)//2:3*len(paragraphs)//4])
+                    fourth_paragraph = ' '.join(paragraphs[3*len(paragraphs)//4:])
+                    
+                    paragraphs = [first_paragraph, second_paragraph, third_paragraph, fourth_paragraph]
+                elif len(paragraphs) < 4:
+                    # 如果段落不足，重複最後一段
+                    while len(paragraphs) < 4:
+                        paragraphs.append(paragraphs[-1] if paragraphs else "內容不足")
+            
+            return paragraphs[:4]  # 確保只返回四段
+            
+        except Exception as e:
+            print(f"⚠️ 解析講稿段落時發生錯誤: {e}")
+            # 返回原始內容作為單一段落
+            return [script_content]
+    
+    def run_unity_pipeline(self, stock_name: str, stock_symbol: str) -> Dict[str, Any]:
+        """執行完整流程並分段啟動 Unity 錄影"""
+        try:
+            print(f"🚀 開始為 {stock_name} 運行完整處理流程...")
+            
+            # 1. 執行完整分析流程
+            result = self.run_full_pipeline(stock_name, stock_symbol)
+            
+            if result.get("status") != "completed":
+                return {
+                    "status": "failed",
+                    "error": "分析流程失敗",
+                    "details": result
+                }
+            
+            # 2. 分段生成影片
+            print("🎬 開始分段生成影片...")
+            segment_results = self._generate_segmented_videos(stock_name, stock_symbol)
+            
+            print("✅ 全部流程完成")
+            return {
+                "status": "completed",
+                "message": f"{stock_name} 的完整處理流程已完成，包含分段 Unity 錄影",
+                "stock_name": stock_name,
+                "stock_symbol": stock_symbol,
+                "segments": segment_results
+            }
+            
+        except Exception as e:
+            print(f"❌ Unity 流程執行失敗: {e}")
+            return {
+                "status": "failed",
+                "error": str(e)
+            }
+    
+    def _generate_segmented_videos(self, stock_name: str, stock_symbol: str) -> List[Dict[str, Any]]:
+        """分段生成影片"""
+        try:
+            from datetime import datetime
+            
+            # 獲取講稿內容
+            script_content = self._get_latest_script()
+            if not script_content:
+                raise Exception("無法獲取講稿內容")
+            
+            # 解析講稿為四段
+            paragraphs = self._parse_script_paragraphs(script_content)
+            
+            # 生成日期和股票代號
+            date_str = datetime.now().strftime("%Y%m%d")
+            stock_code = stock_symbol.replace(".TW", "")
+            
+            segment_results = []
+            
+            # 分段處理
+            for i, paragraph in enumerate(paragraphs, 1):
+                print(f"🎬 正在處理第 {i} 段講稿...")
+                
+                # 1. 保存當前段到 script.txt
+                self._save_single_segment(paragraph)
+                
+                # 2. 生成語音檔案
+                print(f"🎵 生成第 {i} 段語音...")
+                self._generate_audio()
+                
+                # 3. 啟動 Unity 錄影
+                print(f"🎬 啟動 Unity 錄影第 {i} 段...")
+                video_filename = f"{date_str}_{stock_code}_{i}.wav"
+                self._start_unity_recording_with_filename(video_filename)
+                
+                # 4. 記錄結果
+                segment_result = {
+                    "segment": i,
+                    "content": paragraph,
+                    "video_file": video_filename,
+                    "status": "completed"
+                }
+                segment_results.append(segment_result)
+                
+                print(f"✅ 第 {i} 段影片生成完成: {video_filename}")
+            
+            return segment_results
+            
+        except Exception as e:
+            print(f"❌ 分段影片生成失敗: {e}")
+            raise
+    
+    def _get_latest_script(self) -> str:
+        """獲取最新的講稿內容"""
+        try:
+            # 從最新的 JSON 結果中獲取講稿
+            output_dir = Path("output")
+            json_files = list(output_dir.glob(f"*_{datetime.now().strftime('%Y%m%d')}_*.json"))
+            
+            if not json_files:
+                raise Exception("找不到今日的講稿檔案")
+            
+            # 獲取最新的檔案
+            latest_file = max(json_files, key=lambda x: x.stat().st_mtime)
+            
+            with open(latest_file, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            return data.get("script_result", {}).get("script", "")
+            
+        except Exception as e:
+            print(f"❌ 獲取講稿內容失敗: {e}")
+            return ""
+    
+    def _save_single_segment(self, segment_content: str):
+        """保存單段講稿到 script.txt"""
+        try:
+            unity_script_path = Path("ttt/Assets/script/script.txt")
+            unity_script_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            # 在講稿最後加上 * 符號（Unity 動作觸發標記）
+            segment_with_marker = segment_content + "\n*"
+            
+            with open(unity_script_path, 'w', encoding='utf-8') as f:
+                f.write(segment_with_marker)
+            
+            print(f"✅ 講稿已保存到: {unity_script_path}")
+            
+        except Exception as e:
+            print(f"❌ 保存講稿失敗: {e}")
+            raise
+    
+    def _generate_audio(self):
+        """生成語音檔案"""
+        try:
+            import subprocess
+            import os
+            
+            # 設定環境變數
+            env = os.environ.copy()
+            base_dir = Path(__file__).parent
+            # 使用環境變數或預設路徑
+            google_creds = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", f"{base_dir}/bright-vision-451909-v0-7172b08f6d9e.json")
+            env["GOOGLE_APPLICATION_CREDENTIALS"] = google_creds
+            
+            # 執行文字轉語音
+            python_path = f"{base_dir}/venv/bin/python"
+            word2voice_path = f"{base_dir}/word2voice.py"
+            
+            result = subprocess.run(
+                [python_path, word2voice_path], 
+                check=True, 
+                env=env,
+                capture_output=True,
+                text=True
+            )
+            
+            print("✅ 語音檔案生成完成")
+            
+        except subprocess.CalledProcessError as e:
+            print(f"❌ 語音生成失敗: {e}")
+            raise
+        except Exception as e:
+            print(f"❌ 語音生成過程發生錯誤: {e}")
+            raise
+    
+    def _start_unity_recording_with_filename(self, video_filename: str):
+        """啟動 Unity 錄影並指定檔案名稱"""
+        try:
+            import subprocess
+            import os
+            
+            # 設定環境變數，包含影片檔案名稱
+            env = os.environ.copy()
+            env["VIDEO_FILENAME"] = video_filename
+            
+            # 執行 Unity 錄影
+            base_dir = Path(__file__).parent
+            python_path = f"{base_dir}/venv/bin/python"
+            connecttest_path = f"{base_dir}/connecttest.py"
+            
+            result = subprocess.run(
+                [python_path, connecttest_path], 
+                check=True,
+                env=env,
+                capture_output=True,
+                text=True
+            )
+            
+            print(f"✅ Unity 錄影完成: {video_filename}")
+            
+        except subprocess.CalledProcessError as e:
+            print(f"❌ Unity 錄影失敗: {e}")
+            raise
+        except Exception as e:
+            print(f"❌ Unity 錄影過程發生錯誤: {e}")
+            raise
+    
+    def _start_unity_recording(self):
+        """啟動 Unity 錄影（保持向後兼容）"""
+        try:
+            import subprocess
+            
+            # 執行 Unity 錄影
+            base_dir = Path(__file__).parent
+            python_path = f"{base_dir}/venv/bin/python"
+            connecttest_path = f"{base_dir}/connecttest.py"
+            
+            result = subprocess.run(
+                [python_path, connecttest_path], 
+                check=True,
+                capture_output=True,
+                text=True
+            )
+            
+            print("✅ Unity 錄影完成")
+            
+        except subprocess.CalledProcessError as e:
+            print(f"❌ Unity 錄影失敗: {e}")
+            raise
+        except Exception as e:
+            print(f"❌ Unity 錄影過程發生錯誤: {e}")
+            raise
+
     def get_system_status(self) -> Dict[str, Any]:
         """獲取系統狀態"""
         return {

@@ -40,6 +40,30 @@ Thumbs.db
 *.index
 *.bin
 
+# API 金鑰和敏感文件
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!requirements.txt
+!env_example.txt
+
+# 圖表文件
+charts/
+
+# Unity 相關文件
+ttt/
+ttt.zip
+
+# 測試文件
+interactive_test.py
+quick_test.py
+
+# 臨時和輸出文件
+connecttest.py
+word2voice.py
+unitymain.py
+
 # 測試覆蓋率
 htmlcov/
 .coverage

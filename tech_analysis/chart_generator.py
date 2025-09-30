@@ -60,10 +60,23 @@ class ChartGenerator:
         
         plt.tight_layout()
         
+        # 保存到 Unity 專案的 backgrounds 目錄
+        unity_bg_path = Path("/Users/olivia/畢業專題code/Virtual-Anchor-Generation-System/ttt/Assets/backgrounds")
+        unity_bg_path.mkdir(parents=True, exist_ok=True)
+        unity_filepath = unity_bg_path / "1.jpg"
+        
+        # 同時保存到原始目錄作為備份
         filename = f"{stock_name}_chart_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
         filepath = self.output_dir / filename
+        
+        # 保存到 Unity 目錄（JPG 格式）
+        plt.savefig(unity_filepath, dpi=300, bbox_inches='tight', format='jpg')
+        
+        # 保存到原始目錄（PNG 格式）
         plt.savefig(filepath, dpi=300, bbox_inches='tight')
         plt.close()
+        
+        print(f"✅ 技術圖表已保存到 Unity 專案: {unity_filepath}")
         
         return str(filepath)
     

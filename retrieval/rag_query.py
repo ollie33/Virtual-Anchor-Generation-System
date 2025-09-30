@@ -120,7 +120,8 @@ class RAGRetriever:
         # 處理檢索結果
         for result in results:
             chunk_info = {
-                "text": result.get("text", ""),
+                "text": result.get("text", "") or result.get("metadata", {}).get("chunk", ""),
+                "title": result.get("metadata", {}).get("title", ""),
                 "source": result.get("metadata", {}).get("source", "未知"),
                 "url": result.get("metadata", {}).get("url", ""),
                 "date": result.get("metadata", {}).get("date", ""),
