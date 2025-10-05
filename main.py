@@ -309,7 +309,7 @@ class VirtualAnchorSystem:
                     print("\n🎨 步驟 7.1: 生成技術分析圖表...")
                     print("  📊 生成第一張圖：MA+成交量分析圖")
                     print("  📈 生成第二張圖：MACD+RSI技術分析圖")
-                    charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name)
+                    charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
                     result["charts"] = charts
                 else:
                     result["technical_analysis"] = {"error": "無法獲取股票數據"}

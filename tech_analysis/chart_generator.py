@@ -171,20 +171,23 @@ class ChartGenerator:
         print(f"✅ MACD+RSI圖表已保存: {filepath}")
         return str(filepath)
     
-    def generate_dual_charts(self, data: pd.DataFrame, stock_name: str) -> Dict[str, str]:
+    def generate_dual_charts(self, data: pd.DataFrame, stock_name: str, stock_symbol: str = None) -> Dict[str, str]:
         """生成兩張技術分析圖表"""
         charts = {}
         
+        # 使用股票代碼作為圖表標題，如果沒有則使用股票名稱
+        chart_title = stock_symbol if stock_symbol else stock_name
+        
         try:
             # 生成第一張圖：MA+成交量
-            charts['ma_volume'] = self.generate_ma_volume_chart(data, stock_name)
+            charts['ma_volume'] = self.generate_ma_volume_chart(data, chart_title)
         except Exception as e:
             print(f"生成MA+成交量圖表失敗: {e}")
             charts['ma_volume'] = ""
         
         try:
             # 生成第二張圖：MACD+RSI
-            charts['macd_rsi'] = self.generate_macd_rsi_chart(data, stock_name)
+            charts['macd_rsi'] = self.generate_macd_rsi_chart(data, chart_title)
         except Exception as e:
             print(f"生成MACD+RSI圖表失敗: {e}")
             charts['macd_rsi'] = ""
