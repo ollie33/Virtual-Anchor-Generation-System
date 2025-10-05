@@ -64,7 +64,7 @@ public class SubtitleManager : MonoBehaviour
         backgroundRect.anchorMin = subtitleRect.anchorMin;
         backgroundRect.anchorMax = subtitleRect.anchorMax;
         backgroundRect.pivot = subtitleRect.pivot;
-        backgroundRect.anchoredPosition = subtitleRect.anchoredPosition + new Vector2(0, -10f);;
+        backgroundRect.anchoredPosition = subtitleRect.anchoredPosition + new Vector2(0, -10f);
         backgroundRect.sizeDelta = subtitleRect.sizeDelta;
         backgroundGO.transform.SetSiblingIndex(subtitleText.transform.GetSiblingIndex());
     }
@@ -97,8 +97,27 @@ public class SubtitleManager : MonoBehaviour
         }
 
         string content = File.ReadAllText(scriptFilePath);
+        // 🚨 安全呼叫 MarqueeManager
+        if (content.Contains("以上就是今日關於"))
+        {
+            MarqueeManager mm = FindObjectOfType<MarqueeManager>();
+            if (mm != null)
+            {
+                try
+                {
+                    mm.ShowMarquee("投資有風險，請理性投資");
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("❌ MarqueeManager 無法顯示跑馬燈: " + e.Message);
+                }
+            }
+            else
+            {
+                Debug.LogWarning("⚠️ 找不到 MarqueeManager，無法顯示跑馬燈");
+            }
+        }
 
-        // ⭐ 先把 * 前後加上換行，確保它能被單獨切分
         content = content.Replace("*", "\n*\n");
 
         string pattern = @"(?<=[。！？!?，,；;])";
@@ -116,7 +135,6 @@ public class SubtitleManager : MonoBehaviour
             {
                 if (trimmed == "*")
                 {
-                    // ⭐ 確保 * 不進入字幕
                     continue;
                 }
                 sentences.Add(trimmed);
@@ -124,14 +142,18 @@ public class SubtitleManager : MonoBehaviour
         }
     }
 
-
     IEnumerator PlaySubtitles()
     {
         while (currentIndex < sentences.Count)
         {
             string sentence = sentences[currentIndex];
 
-            // 如果是空行，不顯示文字，直接跳過，但記錄影響
+            ArrowManager am = FindObjectOfType<ArrowManager>();
+            if (am != null)
+            {
+                am.CheckKeywordAndShowArrow(sentence);
+            }
+
             if (sentence == "<EMPTY_LINE>")
             {
                 subtitleText.text = "";
@@ -143,13 +165,11 @@ public class SubtitleManager : MonoBehaviour
 
             float duration = sentence.Length / charsPerSecond;
 
-            // ✅ 如果前一句是空行，縮短顯示時間（加快）
             if (currentIndex > 0 && sentences[currentIndex - 1] == "<EMPTY_LINE>")
             {
-                duration *= 0.5f;  // 顯示時間縮短 20%，可自行調整
+                duration *= 0.5f;
             }
 
-            // 若下一句很短，就延長目前這句的停留時間
             if (currentIndex + 1 < sentences.Count)
             {
                 string next = sentences[currentIndex + 1];
@@ -164,5 +184,4 @@ public class SubtitleManager : MonoBehaviour
         }
         subtitleText.text = "";
     }
-
 }

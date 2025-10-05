@@ -320,6 +320,7 @@ def test_generation_modules():
             print("✅ 講稿生成測試完成")
             if script_result.get("success"):
                 print(f"📝 生成字數: {len(script_result.get('script', ''))}")
+                print(f"🔢 Token 使用量: {script_result.get('tokens_used', 0)}")
             
             return True
             

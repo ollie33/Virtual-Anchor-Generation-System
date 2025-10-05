@@ -10620,7 +10620,7 @@ GameObject:
   - component: {fileID: 7995809899171252593}
   - component: {fileID: 5182140150334062658}
   - component: {fileID: 7838743143523762098}
-  - component: {fileID: 2444918162283057143}
+  - component: {fileID: 6167116148843546798}
   m_Layer: 0
   m_Name: ParamMouthOpenY
   m_TagString: Untagged
@@ -10683,7 +10683,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Name: "\u53E3\u3000\u958B\u9589"
   DisplayName: 
---- !u!114 &2444918162283057143
+--- !u!114 &6167116148843546798
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

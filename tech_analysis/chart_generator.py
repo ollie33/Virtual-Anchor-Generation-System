@@ -40,7 +40,7 @@ class ChartGenerator:
                                        gridspec_kw={'height_ratios': [3, 1]})
         
         # 繪製價格
-        ax1.plot(data.index, data['Close'], label='收盤價', linewidth=2)
+        ax1.plot(data.index, data['Close'], label='Close Price', linewidth=2)
         
         # 繪製移動平均線
         if 'MA5' in data.columns:
@@ -48,14 +48,14 @@ class ChartGenerator:
         if 'MA20' in data.columns:
             ax1.plot(data.index, data['MA20'], label='MA20', alpha=0.8)
         
-        ax1.set_title(f'{stock_name} 技術分析圖表')
-        ax1.set_ylabel('價格')
+        ax1.set_title(f'{stock_name} Technical Analysis Chart')
+        ax1.set_ylabel('Price')
         ax1.grid(True, alpha=0.3)
         ax1.legend()
         
         # 繪製成交量
-        ax2.bar(data.index, data['Volume'], alpha=0.7, label='成交量')
-        ax2.set_ylabel('成交量')
+        ax2.bar(data.index, data['Volume'], alpha=0.7, label='Volume')
+        ax2.set_ylabel('Volume')
         ax2.grid(True, alpha=0.3)
         
         plt.tight_layout()
@@ -80,8 +80,114 @@ class ChartGenerator:
         
         return str(filepath)
     
+    def generate_ma_volume_chart(self, data: pd.DataFrame, stock_name: str) -> str:
+        """生成MA+成交量圖表"""
+        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 10), 
+                                       gridspec_kw={'height_ratios': [3, 1]})
+        
+        # 繪製移動平均線
+        if 'MA5' in data.columns:
+            ax1.plot(data.index, data['MA5'], label='MA5', alpha=0.8, color='red')
+        if 'MA20' in data.columns:
+            ax1.plot(data.index, data['MA20'], label='MA20', alpha=0.8, color='blue')
+        if 'MA60' in data.columns:
+            ax1.plot(data.index, data['MA60'], label='MA60', alpha=0.8, color='green')
+        
+        ax1.set_title(f'{stock_name} - Moving Average & Volume Analysis', fontsize=16, fontweight='bold')
+        ax1.set_ylabel('Price', fontsize=12)
+        ax1.grid(True, alpha=0.3)
+        ax1.legend(fontsize=10)
+        
+        # 繪製成交量
+        ax2.bar(data.index, data['Volume'], alpha=0.7, label='Volume', color='orange')
+        ax2.set_ylabel('Volume', fontsize=12)
+        ax2.set_xlabel('Date', fontsize=12)
+        ax2.grid(True, alpha=0.3)
+        ax2.legend(fontsize=10)
+        
+        plt.tight_layout()
+        
+        # 保存圖表
+        filename = f"{stock_name}_MA_Volume_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
+        filepath = self.output_dir / filename
+        
+        plt.savefig(filepath, dpi=300, bbox_inches='tight')
+        plt.close()
+        
+        print(f"✅ MA+成交量圖表已保存: {filepath}")
+        return str(filepath)
+    
+    def generate_macd_rsi_chart(self, data: pd.DataFrame, stock_name: str) -> str:
+        """生成MACD+RSI圖表"""
+        fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(14, 12), 
+                                           gridspec_kw={'height_ratios': [2, 1, 1]})
+        
+        # 設置標題和網格（移除價格線）
+        ax1.set_title(f'{stock_name} - MACD & RSI Technical Analysis', fontsize=16, fontweight='bold')
+        ax1.set_ylabel('Price', fontsize=12)
+        ax1.grid(True, alpha=0.3)
+        
+        # 繪製MACD
+        if 'MACD' in data.columns and 'MACD_Signal' in data.columns:
+            ax2.plot(data.index, data['MACD'], label='MACD', linewidth=1.5, color='blue')
+            ax2.plot(data.index, data['MACD_Signal'], label='Signal Line', linewidth=1.5, color='red')
+            ax2.axhline(y=0, color='gray', linestyle='--', alpha=0.5)
+            
+            # 繪製MACD柱狀圖
+            colors = ['green' if x >= 0 else 'red' for x in data['MACD_Histogram']]
+            ax2.bar(data.index, data['MACD_Histogram'], alpha=0.6, color=colors, label='MACD Histogram')
+        
+        ax2.set_ylabel('MACD', fontsize=12)
+        ax2.grid(True, alpha=0.3)
+        ax2.legend(fontsize=10)
+        
+        # 繪製RSI
+        if 'RSI' in data.columns:
+            ax3.plot(data.index, data['RSI'], label='RSI', linewidth=2, color='purple')
+            ax3.axhline(y=70, color='red', linestyle='--', alpha=0.7, label='Overbought (70)')
+            ax3.axhline(y=30, color='green', linestyle='--', alpha=0.7, label='Oversold (30)')
+            ax3.axhline(y=50, color='gray', linestyle='-', alpha=0.5, label='Middle Line (50)')
+            ax3.set_ylim(0, 100)
+        
+        ax3.set_ylabel('RSI', fontsize=12)
+        ax3.set_xlabel('Date', fontsize=12)
+        ax3.grid(True, alpha=0.3)
+        ax3.legend(fontsize=10)
+        
+        plt.tight_layout()
+        
+        # 保存圖表
+        filename = f"{stock_name}_MACD_RSI_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
+        filepath = self.output_dir / filename
+        
+        plt.savefig(filepath, dpi=300, bbox_inches='tight')
+        plt.close()
+        
+        print(f"✅ MACD+RSI圖表已保存: {filepath}")
+        return str(filepath)
+    
+    def generate_dual_charts(self, data: pd.DataFrame, stock_name: str) -> Dict[str, str]:
+        """生成兩張技術分析圖表"""
+        charts = {}
+        
+        try:
+            # 生成第一張圖：MA+成交量
+            charts['ma_volume'] = self.generate_ma_volume_chart(data, stock_name)
+        except Exception as e:
+            print(f"生成MA+成交量圖表失敗: {e}")
+            charts['ma_volume'] = ""
+        
+        try:
+            # 生成第二張圖：MACD+RSI
+            charts['macd_rsi'] = self.generate_macd_rsi_chart(data, stock_name)
+        except Exception as e:
+            print(f"生成MACD+RSI圖表失敗: {e}")
+            charts['macd_rsi'] = ""
+        
+        return charts
+
     def generate_all_charts(self, data: pd.DataFrame, stock_name: str) -> Dict[str, str]:
-        """生成所有圖表"""
+        """生成所有圖表（保持向後兼容）"""
         charts = {}
         
         try:

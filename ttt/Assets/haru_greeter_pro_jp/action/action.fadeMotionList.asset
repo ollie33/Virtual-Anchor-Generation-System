@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 403ae2dd693bb1d4b924f6b8d206b053, type: 3}
   m_Name: action.fadeMotionList
   m_EditorClassIdentifier: 
-  MotionInstanceIds: 0692feff7484feffac7dfeff847dfeff5c7dfeff347dfeff0c7dfeffe47cfeffbc7cfeff
+  MotionInstanceIds: e093f3ffb893f3ff9093f3ff6893f3ff4093f3ff1893f3fff092f3ffc892f3ffa092f3ff
   CubismFadeMotionObjects:
+  - {fileID: 11400000, guid: 765d95863aab84a4d8eba55779cc3c02, type: 2}
   - {fileID: 11400000, guid: cbe1744615803fd43ae18b32b69f4e20, type: 2}
   - {fileID: 11400000, guid: 36cd4bf55f77f47478fb47e46a1d033b, type: 2}
-  - {fileID: 11400000, guid: 765d95863aab84a4d8eba55779cc3c02, type: 2}
   - {fileID: 11400000, guid: 0caf604d4fa26874a81d64a77dffe752, type: 2}
   - {fileID: 11400000, guid: 19a2e1289ec301b448235cc19afa1a5a, type: 2}
   - {fileID: 11400000, guid: b37c9c7ef474f5d49ae40403a41d1cec, type: 2}

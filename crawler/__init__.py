@@ -120,4 +120,9 @@ class CrawlerManager:
         
         return unique_news
 
-__all__ = ['NewsItem', 'BaseCrawler', 'CrawlerManager']
+# 導入具體的爬蟲類
+from .yahoo_crawler import YahooCrawler
+from .moneydj_crawler import MoneyDJCrawler
+from .anue import AnueCrawler
+
+__all__ = ['NewsItem', 'BaseCrawler', 'CrawlerManager', 'YahooCrawler', 'MoneyDJCrawler', 'AnueCrawler']

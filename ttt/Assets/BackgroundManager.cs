@@ -11,7 +11,7 @@ public class BackgroundManager : MonoBehaviour
     void Start()
     {
         originalSprite = backgroundImage.sprite;
-        ChangeBackground("1.jpg"); // 永遠載入 1.jpg
+        ChangeBackground("1.jpg");
     }
 
     void ChangeBackground(string imageName)
@@ -35,6 +35,6 @@ public class BackgroundManager : MonoBehaviour
 
     public void StartBackgroundChange()
     {
-        ChangeBackground("1.jpg"); // 永遠載入 1.jpg
+        ChangeBackground("1.jpg");
     }
 }
