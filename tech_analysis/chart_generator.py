@@ -81,19 +81,15 @@ class ChartGenerator:
         return str(filepath)
     
     def generate_ma_volume_chart(self, data: pd.DataFrame, stock_name: str, file_name: str = None) -> str:
-        """生成MA+成交量圖表"""
+        """生成收盤價+成交量圖表"""
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 10), 
                                        gridspec_kw={'height_ratios': [3, 1]})
         
-        # 繪製移動平均線
-        if 'MA5' in data.columns:
-            ax1.plot(data.index, data['MA5'], label='MA5', alpha=0.8, color='red')
-        if 'MA20' in data.columns:
-            ax1.plot(data.index, data['MA20'], label='MA20', alpha=0.8, color='blue')
-        if 'MA60' in data.columns:
-            ax1.plot(data.index, data['MA60'], label='MA60', alpha=0.8, color='green')
+        # 繪製收盤價
+        if 'Close' in data.columns:
+            ax1.plot(data.index, data['Close'], label='Close Price', linewidth=2, color='black')
         
-        ax1.set_title(f'{stock_name} - Moving Average & Volume Analysis', fontsize=16, fontweight='bold')
+        ax1.set_title(f'{stock_name} - Close Price & Volume Analysis', fontsize=16, fontweight='bold')
         ax1.set_ylabel('Price', fontsize=12)
         ax1.grid(True, alpha=0.3)
         ax1.legend(fontsize=10)
@@ -109,29 +105,33 @@ class ChartGenerator:
         
         # 保存圖表
         file_name = file_name if file_name else stock_name
-        filename = f"{file_name}_MA_Volume_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
+        filename = f"{file_name}_Close_Volume_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
         filepath = self.output_dir / filename
         
         plt.savefig(filepath, dpi=300, bbox_inches='tight')
         plt.close()
         
-        print(f"✅ MA+成交量圖表已保存: {filepath}")
+        print(f"✅ 收盤價+成交量圖表已保存: {filepath}")
         return str(filepath)
     
     def generate_macd_rsi_chart(self, data: pd.DataFrame, stock_name: str, file_name: str = None) -> str:
-        """生成MACD+RSI圖表"""
+        """生成MA+MACD+RSI圖表"""
         fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(14, 12), 
                                            gridspec_kw={'height_ratios': [2, 1, 1]})
         
         # 設置標題和網格
-        ax1.set_title(f'{stock_name} - MACD & RSI Technical Analysis', fontsize=16, fontweight='bold')
+        ax1.set_title(f'{stock_name} - MA & MACD & RSI Technical Analysis', fontsize=16, fontweight='bold')
         ax1.set_ylabel('Price', fontsize=12)
         ax1.grid(True, alpha=0.3)
         
-        # 繪製價格線
-        if 'Close' in data.columns:
-            ax1.plot(data.index, data['Close'], label='Close Price', linewidth=2, color='black')
-            ax1.legend(fontsize=10)
+        # 繪製移動平均線
+        if 'MA5' in data.columns:
+            ax1.plot(data.index, data['MA5'], label='MA5', alpha=0.8, color='red')
+        if 'MA20' in data.columns:
+            ax1.plot(data.index, data['MA20'], label='MA20', alpha=0.8, color='blue')
+        if 'MA60' in data.columns:
+            ax1.plot(data.index, data['MA60'], label='MA60', alpha=0.8, color='green')
+        ax1.legend(fontsize=10)
         
         # 繪製MACD
         if 'MACD' in data.columns and 'MACD_Signal' in data.columns:
@@ -164,7 +164,7 @@ class ChartGenerator:
         
         # 保存圖表
         file_name = file_name if file_name else stock_name
-        filename = f"{file_name}_MACD_RSI_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
+        filename = f"{file_name}_MA_MACD_RSI_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
         filepath = self.output_dir / filename
         
         plt.savefig(filepath, dpi=300, bbox_inches='tight')

@@ -77,7 +77,7 @@ class VirtualAnchorSystem:
             "simple_embed_model": "intfloat/multilingual-e5-base",
             "min_chunk_len": 45,
             # GPT 模型配置
-            "gpt_model": "gpt-4o"  # 可選: gpt-4o, gpt-4o-mini, gpt-3.5-turbo
+            "gpt_model": "gpt-4.1-mini"  # 可選: gpt-4o, gpt-4o-mini, gpt-3.5-turbo
         }
     
     def _init_modules(self):
@@ -127,7 +127,7 @@ class VirtualAnchorSystem:
         # 講稿生成器
         self.script_generator = ScriptGenerator(
             api_key=os.getenv("OPENAI_API_KEY"),
-            model=self.config.get("gpt_model", "gpt-4o")
+            model=self.config.get("gpt_model", "gpt-4.1-mini")
         )
         
         print("✅ 所有模組初始化完成")
@@ -307,8 +307,8 @@ class VirtualAnchorSystem:
                     
                     # 生成雙圖表
                     print("\n🎨 步驟 7.1: 生成技術分析圖表...")
-                    print("  📊 生成第一張圖：MA+成交量分析圖")
-                    print("  📈 生成第二張圖：MACD+RSI技術分析圖")
+                    print("  📊 生成第一張圖：收盤價+成交量分析圖")
+                    print("  📈 生成第二張圖：MA+MACD+RSI技術分析圖")
                     charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
                     result["charts"] = charts
                 else:
