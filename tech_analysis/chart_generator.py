@@ -15,8 +15,8 @@ from typing import Dict, List, Optional, Tuple
 from pathlib import Path
 import os
 
-# 設置中文字體和樣式
-rcParams['font.sans-serif'] = ['Arial Unicode MS', 'SimHei', 'DejaVu Sans']
+# 設置英文字體和樣式
+rcParams['font.sans-serif'] = ['Arial', 'DejaVu Sans', 'Liberation Sans']
 rcParams['axes.unicode_minus'] = False
 
 class ChartGenerator:
@@ -122,10 +122,15 @@ class ChartGenerator:
         fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(14, 12), 
                                            gridspec_kw={'height_ratios': [2, 1, 1]})
         
-        # 設置標題和網格（移除價格線）
+        # 設置標題和網格
         ax1.set_title(f'{stock_name} - MACD & RSI Technical Analysis', fontsize=16, fontweight='bold')
         ax1.set_ylabel('Price', fontsize=12)
         ax1.grid(True, alpha=0.3)
+        
+        # 繪製價格線
+        if 'Close' in data.columns:
+            ax1.plot(data.index, data['Close'], label='Close Price', linewidth=2, color='black')
+            ax1.legend(fontsize=10)
         
         # 繪製MACD
         if 'MACD' in data.columns and 'MACD_Signal' in data.columns:
