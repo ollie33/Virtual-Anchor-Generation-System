@@ -80,7 +80,7 @@ class ChartGenerator:
         
         return str(filepath)
     
-    def generate_ma_volume_chart(self, data: pd.DataFrame, stock_name: str) -> str:
+    def generate_ma_volume_chart(self, data: pd.DataFrame, stock_name: str, file_name: str = None) -> str:
         """生成MA+成交量圖表"""
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 10), 
                                        gridspec_kw={'height_ratios': [3, 1]})
@@ -108,7 +108,8 @@ class ChartGenerator:
         plt.tight_layout()
         
         # 保存圖表
-        filename = f"{stock_name}_MA_Volume_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
+        file_name = file_name if file_name else stock_name
+        filename = f"{file_name}_MA_Volume_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
         filepath = self.output_dir / filename
         
         plt.savefig(filepath, dpi=300, bbox_inches='tight')
@@ -117,7 +118,7 @@ class ChartGenerator:
         print(f"✅ MA+成交量圖表已保存: {filepath}")
         return str(filepath)
     
-    def generate_macd_rsi_chart(self, data: pd.DataFrame, stock_name: str) -> str:
+    def generate_macd_rsi_chart(self, data: pd.DataFrame, stock_name: str, file_name: str = None) -> str:
         """生成MACD+RSI圖表"""
         fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(14, 12), 
                                            gridspec_kw={'height_ratios': [2, 1, 1]})
@@ -162,7 +163,8 @@ class ChartGenerator:
         plt.tight_layout()
         
         # 保存圖表
-        filename = f"{stock_name}_MACD_RSI_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
+        file_name = file_name if file_name else stock_name
+        filename = f"{file_name}_MACD_RSI_{pd.Timestamp.now().strftime('%Y%m%d')}.png"
         filepath = self.output_dir / filename
         
         plt.savefig(filepath, dpi=300, bbox_inches='tight')
@@ -175,19 +177,20 @@ class ChartGenerator:
         """生成兩張技術分析圖表"""
         charts = {}
         
-        # 使用股票代碼作為圖表標題，如果沒有則使用股票名稱
+        # 使用股票代碼作為圖表標題，但使用股票名稱作為檔案名
         chart_title = stock_symbol if stock_symbol else stock_name
+        file_name = stock_name  # 檔案名使用股票名稱
         
         try:
             # 生成第一張圖：MA+成交量
-            charts['ma_volume'] = self.generate_ma_volume_chart(data, chart_title)
+            charts['ma_volume'] = self.generate_ma_volume_chart(data, chart_title, file_name)
         except Exception as e:
             print(f"生成MA+成交量圖表失敗: {e}")
             charts['ma_volume'] = ""
         
         try:
             # 生成第二張圖：MACD+RSI
-            charts['macd_rsi'] = self.generate_macd_rsi_chart(data, chart_title)
+            charts['macd_rsi'] = self.generate_macd_rsi_chart(data, chart_title, file_name)
         except Exception as e:
             print(f"生成MACD+RSI圖表失敗: {e}")
             charts['macd_rsi'] = ""
