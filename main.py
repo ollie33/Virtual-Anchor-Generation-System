@@ -533,18 +533,24 @@ class VirtualAnchorSystem:
             
             segment_results = []
             
+            # 獲取圖表路徑
+            charts = self._get_latest_charts()
+            
             # 分段處理
             for i, paragraph in enumerate(paragraphs, 1):
                 print(f"🎬 正在處理第 {i} 段講稿...")
                 
-                # 1. 保存當前段到 script.txt
+                # 1. 設置分段背景
+                self._set_background_for_segment(i, charts)
+                
+                # 2. 保存當前段到 script.txt
                 self._save_single_segment(paragraph)
                 
-                # 2. 生成語音檔案
+                # 3. 生成語音檔案
                 print(f"🎵 生成第 {i} 段語音...")
                 self._generate_audio()
                 
-                # 3. 啟動 Unity 錄影
+                # 4. 啟動 Unity 錄影
                 print(f"🎬 啟動 Unity 錄影第 {i} 段...")
                 video_filename = f"{date_str}_{stock_code}_{i}.wav"
                 self._start_unity_recording_with_filename(video_filename)
@@ -587,6 +593,71 @@ class VirtualAnchorSystem:
         except Exception as e:
             print(f"❌ 獲取講稿內容失敗: {e}")
             return ""
+    
+    def _get_latest_charts(self) -> Dict[str, str]:
+        """獲取最新的圖表路徑"""
+        try:
+            # 從最新的 JSON 結果中獲取圖表路徑
+            output_dir = Path("output")
+            json_files = list(output_dir.glob(f"*_{datetime.now().strftime('%Y%m%d')}_*.json"))
+            
+            if not json_files:
+                raise Exception("找不到今日的圖表檔案")
+            
+            # 獲取最新的檔案
+            latest_file = max(json_files, key=lambda x: x.stat().st_mtime)
+            
+            with open(latest_file, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            charts = data.get("charts", {})
+            return {
+                "close_volume": charts.get("ma_volume", ""),
+                "ma_macd_rsi": charts.get("macd_rsi", "")
+            }
+            
+        except Exception as e:
+            print(f"❌ 獲取圖表路徑失敗: {e}")
+            return {"close_volume": "", "ma_macd_rsi": ""}
+    
+    def _set_background_for_segment(self, segment_number: int, charts: Dict[str, str]):
+        """為指定段落設置背景圖"""
+        try:
+            import shutil
+            
+            # 選擇背景圖
+            if segment_number == 1:
+                # 第1段: 收盤價+成交量圖
+                background_image = charts.get("close_volume", "")
+                print(f"🖼️ 第{segment_number}段使用收盤價+成交量背景")
+            else:
+                # 第2-4段: MA+MACD+RSI圖
+                background_image = charts.get("ma_macd_rsi", "")
+                print(f"🖼️ 第{segment_number}段使用MA+MACD+RSI背景")
+            
+            if not background_image or not Path(background_image).exists():
+                print(f"⚠️ 背景圖不存在: {background_image}")
+                return
+            
+            # 複製到Unity背景目錄
+            unity_bg_path = Path("ttt/Assets/backgrounds/1.jpg")
+            unity_bg_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            # 將PNG轉換為JPG並複製
+            if background_image.endswith('.png'):
+                # 如果原圖是PNG，需要轉換為JPG
+                from PIL import Image
+                img = Image.open(background_image)
+                img = img.convert('RGB')
+                img.save(unity_bg_path, 'JPEG', quality=95)
+                print(f"✅ 背景圖已轉換並保存: {unity_bg_path}")
+            else:
+                # 直接複製
+                shutil.copy2(background_image, unity_bg_path)
+                print(f"✅ 背景圖已複製: {unity_bg_path}")
+                
+        except Exception as e:
+            print(f"❌ 設置背景圖失敗: {e}")
     
     def _save_single_segment(self, segment_content: str):
         """保存單段講稿到 script.txt"""
