@@ -183,8 +183,17 @@ class ChartGenerator:
             import matplotlib.dates as mdates
             from matplotlib.patches import Rectangle
             
-            # 設置K線寬度
-            width = 0.6
+            # 計算K線寬度（根據數據點數量動態調整）
+            num_points = len(data)
+            if num_points > 50:
+                width = 0.8
+            elif num_points > 20:
+                width = 0.6
+            else:
+                width = 0.4
+            
+            # 使用日期索引而不是數字索引
+            x_positions = mdates.date2num(data.index)
             
             for i, (date, row) in enumerate(data.iterrows()):
                 open_price = row['Open']
@@ -195,25 +204,31 @@ class ChartGenerator:
                 # 判斷漲跌
                 color = 'red' if close_price >= open_price else 'green'
                 
-                # 繪製影線
-                ax.plot([i, i], [low_price, high_price], color='black', linewidth=0.8)
+                # 計算K線位置
+                x_pos = x_positions[i]
+                
+                # 繪製影線（上下影線）
+                ax.plot([x_pos, x_pos], [low_price, high_price], color='black', linewidth=1)
                 
                 # 繪製實體
                 body_height = abs(close_price - open_price)
                 body_bottom = min(open_price, close_price)
                 
                 if body_height > 0:
-                    rect = Rectangle((i - width/2, body_bottom), width, body_height, 
-                                  facecolor=color, edgecolor='black', linewidth=0.5, alpha=0.7)
+                    # 計算實體寬度
+                    body_width = width * 0.8  # 實體比影線稍窄
+                    rect = Rectangle((x_pos - body_width/2, body_bottom), body_width, body_height, 
+                                  facecolor=color, edgecolor='black', linewidth=0.5, alpha=0.8)
                     ax.add_patch(rect)
                 else:
-                    # 十字線
-                    ax.plot([i - width/2, i + width/2], [open_price, open_price], 
-                           color='black', linewidth=1)
+                    # 十字線（開盤價=收盤價）
+                    ax.plot([x_pos - width/2, x_pos + width/2], [open_price, open_price], 
+                           color='black', linewidth=2)
             
-            # 設置x軸標籤
-            ax.set_xticks(range(0, len(data), max(1, len(data)//10)))
-            ax.set_xticklabels([data.index[i].strftime('%m-%d') for i in range(0, len(data), max(1, len(data)//10))])
+            # 設置x軸格式
+            ax.xaxis.set_major_formatter(mdates.DateFormatter('%m-%d'))
+            ax.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, len(data)//10)))
+            plt.setp(ax.xaxis.get_majorticklabels(), rotation=45)
             
         except Exception as e:
             print(f"⚠️ K線繪製失敗: {e}")
