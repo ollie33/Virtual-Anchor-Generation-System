@@ -10,7 +10,7 @@ public class SubtitleManager : MonoBehaviour
 {
     public TextMeshProUGUI subtitleText;
     public string scriptFilePath = "Assets/script/script.txt";
-    public float charsPerSecond = 4.8f;
+    public float charsPerSecond = 4.9f;
 
     private List<string> sentences = new List<string>();
     private int currentIndex = 0;
@@ -97,7 +97,6 @@ public class SubtitleManager : MonoBehaviour
         }
 
         string content = File.ReadAllText(scriptFilePath);
-        // 🚨 安全呼叫 MarqueeManager
         if (content.Contains("以上就是今日關於"))
         {
             MarqueeManager mm = FindObjectOfType<MarqueeManager>();
@@ -118,8 +117,6 @@ public class SubtitleManager : MonoBehaviour
             }
         }
 
-        content = content.Replace("*", "\n*\n");
-
         string pattern = @"(?<=[。！？!?，,；;])";
         string[] split = Regex.Split(content, pattern);
 
@@ -133,7 +130,7 @@ public class SubtitleManager : MonoBehaviour
             }
             else
             {
-                if (trimmed == "*")
+                if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^\*+$"))
                 {
                     continue;
                 }
@@ -144,6 +141,27 @@ public class SubtitleManager : MonoBehaviour
 
     IEnumerator PlaySubtitles()
     {
+        AudioSource audioSource = FindObjectOfType<AudioSource>();
+        float totalDuration = 30f;
+        if (audioSource != null && audioSource.clip != null)
+        {
+            totalDuration = audioSource.clip.length;
+        }
+        else
+        {
+            Debug.LogWarning("⚠️ 找不到 AudioSource 或 clip，將使用預設 30 秒總長度");
+        }
+
+        // 計算總字數
+        float totalChars = 0f;
+        foreach (string s in sentences)
+        {
+            if (s != "<EMPTY_LINE>")
+            {
+                totalChars += s.Length;
+            }
+        }
+
         while (currentIndex < sentences.Count)
         {
             string sentence = sentences[currentIndex];
@@ -163,25 +181,13 @@ public class SubtitleManager : MonoBehaviour
 
             subtitleText.text = sentence;
 
-            float duration = sentence.Length / charsPerSecond;
-
-            if (currentIndex > 0 && sentences[currentIndex - 1] == "<EMPTY_LINE>")
-            {
-                duration *= 0.5f;
-            }
-
-            if (currentIndex + 1 < sentences.Count)
-            {
-                string next = sentences[currentIndex + 1];
-                if (next.Length <= 3 && next != "<EMPTY_LINE>")
-                {
-                    duration *= 1.2f;
-                }
-            }
+            float duration = (sentence.Length / totalChars) * totalDuration;
 
             yield return new WaitForSeconds(duration);
             currentIndex++;
         }
+
         subtitleText.text = "";
     }
+
 }

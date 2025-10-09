@@ -297,22 +297,28 @@ class VirtualAnchorSystem:
             # 7. 技術分析
             print("\n📈 步驟 7: 技術分析...")
             if stock_symbol:
-                stock_data = self.technical_analyzer.get_stock_data(stock_symbol, days=90)
-                if not stock_data.empty:
-                    stock_data_with_indicators = self.technical_analyzer.analyze_all_indicators(stock_data)
-                    technical_analysis = self.technical_analyzer.generate_technical_analysis(
-                        stock_data_with_indicators, stock_name
-                    )
-                    result["technical_analysis"] = technical_analysis
-                    
-                    # 生成雙圖表
-                    print("\n🎨 步驟 7.1: 生成技術分析圖表...")
-                    print("  📊 生成第一張圖：收盤價+成交量分析圖")
-                    print("  📈 生成第二張圖：MA+MACD+RSI技術分析圖")
-                    charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
-                    result["charts"] = charts
-                else:
-                    result["technical_analysis"] = {"error": "無法獲取股票數據"}
+                try:
+                    stock_data = self.technical_analyzer.get_stock_data(stock_symbol, days=90)
+                    if not stock_data.empty:
+                        stock_data_with_indicators = self.technical_analyzer.analyze_all_indicators(stock_data)
+                        technical_analysis = self.technical_analyzer.generate_technical_analysis(
+                            stock_data_with_indicators, stock_name
+                        )
+                        result["technical_analysis"] = technical_analysis
+                        
+                        # 生成雙圖表
+                        print("\n🎨 步驟 7.1: 生成技術分析圖表...")
+                        print("  📊 生成第一張圖：收盤價+成交量分析圖")
+                        print("  📈 生成第二張圖：MA+MACD+RSI技術分析圖")
+                        charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
+                        result["charts"] = charts
+                    else:
+                        result["technical_analysis"] = {"error": "無法獲取股票數據"}
+                except ValueError as e:
+                    print(f"❌ {e}")
+                    print("💡 請重新執行並輸入正確的股票代碼格式")
+                    print("💡 常見格式: 2330.TW (台積電), AAPL (蘋果), TSLA (特斯拉)")
+                    result["technical_analysis"] = {"error": str(e)}
             else:
                 result["technical_analysis"] = {"error": "未提供股票代號"}
             
@@ -616,22 +622,28 @@ class VirtualAnchorSystem:
             # 7. 技術分析
             print("\n📈 步驟 7: 技術分析...")
             if stock_symbol:
-                stock_data = self.technical_analyzer.get_stock_data(stock_symbol, days=90)
-                if not stock_data.empty:
-                    stock_data_with_indicators = self.technical_analyzer.analyze_all_indicators(stock_data)
-                    technical_analysis = self.technical_analyzer.generate_technical_analysis(
-                        stock_data_with_indicators, stock_name
-                    )
-                    result["technical_analysis"] = technical_analysis
-                    
-                    # 生成雙圖表
-                    print("\n🎨 步驟 7.1: 生成技術分析圖表...")
-                    print("  📊 生成第一張圖：收盤價+成交量分析圖")
-                    print("  📈 生成第二張圖：K線+MA+MACD+RSI技術分析圖")
-                    charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
-                    result["charts"] = charts
-                else:
-                    result["technical_analysis"] = {"error": "無法獲取股票數據"}
+                try:
+                    stock_data = self.technical_analyzer.get_stock_data(stock_symbol, days=90)
+                    if not stock_data.empty:
+                        stock_data_with_indicators = self.technical_analyzer.analyze_all_indicators(stock_data)
+                        technical_analysis = self.technical_analyzer.generate_technical_analysis(
+                            stock_data_with_indicators, stock_name
+                        )
+                        result["technical_analysis"] = technical_analysis
+                        
+                        # 生成雙圖表
+                        print("\n🎨 步驟 7.1: 生成技術分析圖表...")
+                        print("  📊 生成第一張圖：收盤價+成交量分析圖")
+                        print("  📈 生成第二張圖：K線+MA+MACD+RSI技術分析圖")
+                        charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
+                        result["charts"] = charts
+                    else:
+                        result["technical_analysis"] = {"error": "無法獲取股票數據"}
+                except ValueError as e:
+                    print(f"❌ {e}")
+                    print("💡 請重新執行並輸入正確的股票代碼格式")
+                    print("💡 常見格式: 2330.TW (台積電), AAPL (蘋果), TSLA (特斯拉)")
+                    result["technical_analysis"] = {"error": str(e)}
             else:
                 result["technical_analysis"] = {"error": "未提供股票代號"}
             
@@ -989,7 +1001,7 @@ def main():
     if not mode:
         mode = "1"
     
-    # 根據模式執行不同流程
+    # 第一次執行完整流程
     if mode == "1":
         # 只做分析
         result = system.run_full_pipeline(stock_name, stock_symbol, start_date, end_date)
@@ -1002,6 +1014,53 @@ def main():
     else:
         print("❌ 無效選擇，使用預設模式 1")
         result = system.run_full_pipeline(stock_name, stock_symbol, start_date, end_date)
+    
+    # 檢查是否有股票代碼錯誤，如果有則只重新執行技術分析部分
+    max_retries = 3
+    retry_count = 0
+    
+    while (result.get('technical_analysis', {}).get('error', '').startswith('無法獲取股票代碼') and 
+           retry_count < max_retries):
+        retry_count += 1
+        print(f"\n🔄 第 {retry_count} 次重試技術分析...")
+        stock_symbol = input("請重新輸入正確的股票代碼 (例如: 2330.TW): ").strip()
+        if not stock_symbol:
+            print("❌ 股票代碼不能為空")
+            continue
+        
+        print(f"✅ 使用新的股票代碼: {stock_symbol}")
+        print("🔧 重新執行技術分析...")
+        
+        # 只重新執行技術分析部分
+        try:
+            stock_data = system.technical_analyzer.get_stock_data(stock_symbol, days=90)
+            if not stock_data.empty:
+                stock_data_with_indicators = system.technical_analyzer.analyze_all_indicators(stock_data)
+                technical_analysis = system.technical_analyzer.generate_technical_analysis(
+                    stock_data_with_indicators, stock_name
+                )
+                result["technical_analysis"] = technical_analysis
+                
+                # 生成圖表
+                if mode in ["1", "3"]:
+                    print("\n🎨 重新生成技術分析圖表...")
+                    print("  📊 生成第一張圖：收盤價+成交量分析圖")
+                    print("  📈 生成第二張圖：K線+MA+MACD+RSI技術分析圖")
+                    charts = system.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
+                    result["charts"] = charts
+                
+                print("✅ 技術分析重新執行成功！")
+                break
+            else:
+                print("❌ 仍然無法獲取股票數據")
+                result["technical_analysis"] = {"error": "無法獲取股票數據"}
+        except ValueError as e:
+            print(f"❌ {e}")
+            result["technical_analysis"] = {"error": str(e)}
+    
+    if retry_count >= max_retries:
+        print("❌ 已達到最大重試次數，程式結束")
+        return
     
     # 顯示結果摘要
     print("\n" + "=" * 60)

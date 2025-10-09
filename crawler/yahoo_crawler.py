@@ -29,7 +29,7 @@ class YahooCrawler(BaseCrawler):
         self.max_news = 5
         self.request_interval = 1.0
         
-    def crawl_news(self, stock_name: str, limit: int = 10, 
+    def crawl_news(self, stock_name: str, limit: int = 5, 
                    start_date: Optional[str] = None, 
                    end_date: Optional[str] = None) -> List[NewsItem]:
         """
@@ -196,6 +196,9 @@ class YahooCrawler(BaseCrawler):
             # 檢查相關性 - 使用統一的相關性檢查
             if not CrawlerUtils.is_relevant_news(title, summary, keyword):
                 return None
+            
+            # 顯示新聞連結
+            print(f"🔗 Yahoo 新聞連結: {url}")
             
             # 檢查內容長度 - 統一標準200字
             if len(summary) < 200:

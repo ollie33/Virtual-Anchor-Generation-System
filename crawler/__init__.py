@@ -76,8 +76,8 @@ class CrawlerManager:
             print("⚠️ 沒有註冊任何爬蟲")
             return all_news
         
-        # 計算每個爬蟲的篇數限制
-        limit_per_crawler = max(1, limit // crawlers_count)
+        # 每個爬蟲最多爬取5篇，確保新聞時效性
+        limit_per_crawler = min(5, limit)
         
         for crawler in self.crawlers:
             try:

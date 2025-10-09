@@ -53,8 +53,8 @@ class TechnicalAnalyzer:
             
         except Exception as e:
             print(f"❌ 獲取股票數據失敗: {e}")
-            # 返回模擬數據用於測試
-            return self._generate_mock_data(days)
+            # 拋出異常，讓上層處理
+            raise ValueError(f"無法獲取股票代碼 {stock_symbol} 的數據，請檢查股票代碼是否正確")
     
     def _generate_mock_data(self, days: int) -> pd.DataFrame:
         """生成模擬股票數據用於測試"""

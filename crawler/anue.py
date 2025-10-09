@@ -86,7 +86,12 @@ class AnueCrawler(BaseCrawler):
             '聯發科': ['mediatek'],
             '廣達': ['廣達電腦', 'quanta'],
             '中華電': ['中華電信', 'chunghwa telecom'],
-            '聯電': ['umc', '聯華電子']
+            '聯電': ['umc', '聯華電子'],
+            '兆豐金控': ['兆豐金', '2886', 'mega financial', 'mega holdings'],
+            '兆豐金': ['兆豐金控', '2886', 'mega financial', 'mega holdings'],
+            '臺企銀': ['台灣企銀', '台企銀', '2834'],
+            '台灣企銀': ['臺企銀', '台企銀', '2834'],
+            '台企銀': ['臺企銀', '台灣企銀', '2834']
         }
 
         if keyword in variants:
@@ -149,7 +154,23 @@ class AnueCrawler(BaseCrawler):
         """獲取新聞內容"""
         try:
             url = f"https://news.cnyes.com/news/id/{news_id}"
-            response = self.session.get(url)
+            
+            # 添加重試機制
+            max_retries = 2
+            for attempt in range(max_retries):
+                try:
+                    response = self.session.get(url, timeout=15)
+                    break
+                except (requests.exceptions.ConnectionError, 
+                        requests.exceptions.IncompleteRead,
+                        requests.exceptions.Timeout) as e:
+                    if attempt < max_retries - 1:
+                        print(f"🔄 [{self.name}] 內容獲取失敗，重試 {attempt + 1}/{max_retries}")
+                        time.sleep(1)
+                        continue
+                    else:
+                        print(f"🔴 [{self.name}] 內容獲取最終失敗: {e}")
+                        return ""
 
             if response.status_code != 200:
                 return ""
@@ -194,8 +215,26 @@ class AnueCrawler(BaseCrawler):
         total_attempts = 0
 
         try:
-            search_url = f"https://news.cnyes.com/search?q={quote(keyword)}"
-            response = self.session.get(search_url)
+            # 優先使用標籤頁面
+            tag_url = self._get_tag_url(keyword)
+            print(f"🏷️ [{self.name}] 嘗試標籤頁面: {tag_url}")
+            search_url = tag_url
+            
+            # 添加重試機制
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    response = self.session.get(search_url, timeout=30)
+                    break
+                except (requests.exceptions.ConnectionError, 
+                        requests.exceptions.IncompleteRead,
+                        requests.exceptions.Timeout) as e:
+                    if attempt < max_retries - 1:
+                        print(f"🔄 [{self.name}] 連線失敗，重試 {attempt + 1}/{max_retries}: {e}")
+                        time.sleep(2 ** attempt)  # 指數退避
+                        continue
+                    else:
+                        raise e
 
             if response.status_code != 200:
                 print(f"🔴 [{self.name}] 搜尋失敗: {response.status_code}")
@@ -204,12 +243,27 @@ class AnueCrawler(BaseCrawler):
             soup = BeautifulSoup(response.text, 'html.parser')
 
             news_elements = []
-            selectors = ['a[href*="/news/id/"]', 'a[href*="/news/"]', 'h3 a', 'h2 a']
+            # 標籤頁面和搜尋頁面使用不同的選擇器
+            if '/tag/' in search_url:
+                # 標籤頁面選擇器
+                selectors = [
+                    'a[href*="/news/id/"]',
+                    'a[href*="/news/"]',
+                    '.news-item a',
+                    '.article-item a',
+                    'h3 a', 'h2 a', 'h1 a',
+                    '.title a',
+                    '.news-title a'
+                ]
+            else:
+                # 搜尋頁面選擇器
+                selectors = ['a[href*="/news/id/"]', 'a[href*="/news/"]', 'h3 a', 'h2 a']
 
             for selector in selectors:
                 elements = soup.select(selector)
                 if elements:
                     news_elements = elements
+                    print(f"🔍 [{self.name}] 使用選擇器: {selector}, 找到 {len(elements)} 個元素")
                     break
 
             unique_elements = []
@@ -220,6 +274,36 @@ class AnueCrawler(BaseCrawler):
                     unique_elements.append(element)
 
             print(f"🔍 [{self.name}] 找到 {len(unique_elements)} 個新聞連結")
+            if len(unique_elements) == 0:
+                print(f"⚠️ [{self.name}] 標籤頁面未找到新聞，嘗試搜尋頁面...")
+                # 回退到搜尋頁面
+                search_url = f"https://news.cnyes.com/search?q={quote(keyword)}"
+                print(f"🔍 [{self.name}] 使用搜尋頁面: {search_url}")
+                
+                # 重新請求搜尋頁面
+                response = self.session.get(search_url, timeout=30)
+                if response.status_code == 200:
+                    soup = BeautifulSoup(response.text, 'html.parser')
+                    news_elements = []
+                    selectors = ['a[href*="/news/id/"]', 'a[href*="/news/"]', 'h3 a', 'h2 a']
+                    
+                    for selector in selectors:
+                        elements = soup.select(selector)
+                        if elements:
+                            news_elements = elements
+                            break
+                    
+                    unique_elements = []
+                    for element in news_elements:
+                        href = element.get('href', '')
+                        if href and href not in self.seen_urls:
+                            self.seen_urls.add(href)
+                            unique_elements.append(element)
+                    
+                    print(f"🔍 [{self.name}] 搜尋頁面找到 {len(unique_elements)} 個新聞連結")
+                else:
+                    print(f"🔴 [{self.name}] 搜尋頁面請求失敗: {response.status_code}")
+                    return [], 0
 
             for link in unique_elements:
                 if len(news_list) >= max_results or total_attempts >= 30:
@@ -242,6 +326,7 @@ class AnueCrawler(BaseCrawler):
                 title = re.sub(r'\s+', ' ', title).strip()[:100]
 
                 print(f"🟡 [{self.name}] 爬取第 {total_attempts} 篇: {title}")
+                print(f"🔗 連結: {href}")
 
                 content = self.get_news_content(news_id)
 
@@ -264,7 +349,18 @@ class AnueCrawler(BaseCrawler):
             print(f"🔴 [{self.name}] 搜尋錯誤: {str(e)}")
 
         return news_list, total_attempts
-
+    
+    def _get_tag_url(self, keyword: str) -> Optional[str]:
+        """自動生成標籤頁面URL"""
+        try:
+            # 將中文關鍵字轉換為URL編碼
+            encoded_keyword = quote(keyword, safe='')
+            tag_url = f"https://news.cnyes.com/tag/{encoded_keyword}"
+            return tag_url
+        except Exception as e:
+            print(f"⚠️ [{self.name}] 生成標籤URL失敗: {e}")
+            return None
+    
     def _within_date_range(self, date_str: str, start_date: Optional[str], end_date: Optional[str]) -> bool:
         """檢查日期是否在範圍內"""
         try:

@@ -25,7 +25,7 @@ public class CharacterKeywordController : MonoBehaviour
     private int currentIndex = 0;
 
     // 原始設定位置
-    private Vector3 originalPosition = new Vector3(7.5f, -2f, 0f);
+    private Vector3 originalPosition = new Vector3(7f, -2f, 0f);
 
     void Start()
     {
@@ -78,7 +78,7 @@ public class CharacterKeywordController : MonoBehaviour
                 int end = index + keyword.Length;
                 int second = Mathf.FloorToInt(end / 4.6f);
 
-                Vector3 pos = new Vector3(7.5f, -2f, 0f);
+                Vector3 pos = new Vector3(7f, -2f, 0f);
                 commands.Add(new KeywordCommand { time = second, keyword = keyword, position = pos });
 
                 Debug.Log($"✅ 找到關鍵字：{keyword} (時間點: {second} 秒)");

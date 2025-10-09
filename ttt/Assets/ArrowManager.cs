@@ -29,7 +29,7 @@ public class ArrowManager : MonoBehaviour
         arrow.gameObject.SetActive(true);
 
         RectTransform rect = arrow.GetComponent<RectTransform>();
-        rect.anchoredPosition = new Vector2(450, 300);
+        rect.anchoredPosition = new Vector2(400, -80);
         rect.localScale = Vector3.one;
 
         arrow.color = Color.red;

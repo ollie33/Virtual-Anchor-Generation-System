@@ -26,7 +26,7 @@ class MoneyDJCrawler(BaseCrawler):
         })
         self.seen_urls: Set[str] = set()
         
-    def crawl_news(self, stock_name: str, limit: int = 10, 
+    def crawl_news(self, stock_name: str, limit: int = 5, 
                    start_date: Optional[str] = None, 
                    end_date: Optional[str] = None) -> List[NewsItem]:
         """
@@ -84,7 +84,10 @@ class MoneyDJCrawler(BaseCrawler):
             '聯發科': ['mediatek'],
             '廣達': ['廣達電腦', 'quanta'],
             '中華電': ['中華電信', 'chunghwa telecom'],
-            '聯電': ['umc', '聯華電子']
+            '聯電': ['umc', '聯華電子'],
+            '臺企銀': ['台灣企銀', '台企銀', '2834'],
+            '台灣企銀': ['臺企銀', '台企銀', '2834'],
+            '台企銀': ['臺企銀', '台灣企銀', '2834']
         }
 
         if keyword in variants:
@@ -225,6 +228,7 @@ class MoneyDJCrawler(BaseCrawler):
                 if href:
                     attempt_count += 1
                     print(f"🟡 [{self.name}] 正在爬取第 {attempt_count} 篇: {title[:30]}...")
+                    print(f"🔗 連結: {href}")
 
                     content = self.get_news_content(href, keyword)
                     time.sleep(1)

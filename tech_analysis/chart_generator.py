@@ -143,8 +143,8 @@ class ChartGenerator:
             ax2.plot(data.index, data['MACD_Signal'], label='Signal Line', linewidth=1.5, color='red')
             ax2.axhline(y=0, color='gray', linestyle='--', alpha=0.5)
             
-            # 繪製MACD柱狀圖
-            colors = ['green' if x >= 0 else 'red' for x in data['MACD_Histogram']]
+            # 繪製MACD柱狀圖 (台股：紅色=正值，綠色=負值)
+            colors = ['red' if x >= 0 else 'green' for x in data['MACD_Histogram']]
             ax2.bar(data.index, data['MACD_Histogram'], alpha=0.6, color=colors, label='MACD Histogram')
         
         ax2.set_ylabel('MACD', fontsize=12)
@@ -201,7 +201,7 @@ class ChartGenerator:
                 low_price = row['Low']
                 close_price = row['Close']
                 
-                # 判斷漲跌
+                # 判斷漲跌 (台股：紅色=上漲，綠色=下跌)
                 color = 'red' if close_price >= open_price else 'green'
                 
                 # 計算K線位置
