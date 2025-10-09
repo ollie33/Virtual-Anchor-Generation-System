@@ -120,17 +120,21 @@ class ChartGenerator:
                                            gridspec_kw={'height_ratios': [2, 1, 1]})
         
         # 設置標題和網格
-        ax1.set_title(f'{stock_name} - MA & MACD & RSI Technical Analysis', fontsize=16, fontweight='bold')
+        ax1.set_title(f'{stock_name} - K-Line & MA & MACD & RSI Technical Analysis', fontsize=16, fontweight='bold')
         ax1.set_ylabel('Price', fontsize=12)
         ax1.grid(True, alpha=0.3)
         
+        # 繪製K線圖
+        if all(col in data.columns for col in ['Open', 'High', 'Low', 'Close']):
+            self._plot_candlestick(ax1, data)
+        
         # 繪製移動平均線
         if 'MA5' in data.columns:
-            ax1.plot(data.index, data['MA5'], label='MA5', alpha=0.8, color='red')
+            ax1.plot(data.index, data['MA5'], label='MA5', alpha=0.8, color='red', linewidth=1.5)
         if 'MA20' in data.columns:
-            ax1.plot(data.index, data['MA20'], label='MA20', alpha=0.8, color='blue')
+            ax1.plot(data.index, data['MA20'], label='MA20', alpha=0.8, color='blue', linewidth=1.5)
         if 'MA60' in data.columns:
-            ax1.plot(data.index, data['MA60'], label='MA60', alpha=0.8, color='green')
+            ax1.plot(data.index, data['MA60'], label='MA60', alpha=0.8, color='green', linewidth=1.5)
         ax1.legend(fontsize=10)
         
         # 繪製MACD
@@ -170,8 +174,52 @@ class ChartGenerator:
         plt.savefig(filepath, dpi=300, bbox_inches='tight')
         plt.close()
         
-        print(f"✅ MACD+RSI圖表已保存: {filepath}")
+        print(f"✅ K線+MA+MACD+RSI圖表已保存: {filepath}")
         return str(filepath)
+    
+    def _plot_candlestick(self, ax, data):
+        """繪製K線圖"""
+        try:
+            import matplotlib.dates as mdates
+            from matplotlib.patches import Rectangle
+            
+            # 設置K線寬度
+            width = 0.6
+            
+            for i, (date, row) in enumerate(data.iterrows()):
+                open_price = row['Open']
+                high_price = row['High']
+                low_price = row['Low']
+                close_price = row['Close']
+                
+                # 判斷漲跌
+                color = 'red' if close_price >= open_price else 'green'
+                
+                # 繪製影線
+                ax.plot([i, i], [low_price, high_price], color='black', linewidth=0.8)
+                
+                # 繪製實體
+                body_height = abs(close_price - open_price)
+                body_bottom = min(open_price, close_price)
+                
+                if body_height > 0:
+                    rect = Rectangle((i - width/2, body_bottom), width, body_height, 
+                                  facecolor=color, edgecolor='black', linewidth=0.5, alpha=0.7)
+                    ax.add_patch(rect)
+                else:
+                    # 十字線
+                    ax.plot([i - width/2, i + width/2], [open_price, open_price], 
+                           color='black', linewidth=1)
+            
+            # 設置x軸標籤
+            ax.set_xticks(range(0, len(data), max(1, len(data)//10)))
+            ax.set_xticklabels([data.index[i].strftime('%m-%d') for i in range(0, len(data), max(1, len(data)//10))])
+            
+        except Exception as e:
+            print(f"⚠️ K線繪製失敗: {e}")
+            # 如果K線繪製失敗，至少繪製收盤價線
+            if 'Close' in data.columns:
+                ax.plot(data.index, data['Close'], label='Close Price', color='black', linewidth=1)
     
     def generate_dual_charts(self, data: pd.DataFrame, stock_name: str, stock_symbol: str = None) -> Dict[str, str]:
         """生成兩張技術分析圖表"""
