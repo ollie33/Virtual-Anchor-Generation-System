@@ -514,6 +514,141 @@ class VirtualAnchorSystem:
                 "error": str(e)
             }
     
+    def run_chart_only_pipeline(self, stock_name: str, stock_symbol: str = None, 
+                                start_date: Optional[str] = None, 
+                                end_date: Optional[str] = None) -> Dict[str, Any]:
+        """執行只到圖表生成的流程"""
+        try:
+            print(f"🚀 開始為 {stock_name} 運行圖表生成流程...")
+            
+            # 顯示時間區間信息
+            if start_date or end_date:
+                date_range = f"時間區間: {start_date or '不限'} 至 {end_date or '不限'}"
+                print(f"📅 {date_range}")
+            
+            result = {
+                "stock_name": stock_name,
+                "stock_symbol": stock_symbol,
+                "start_date": start_date,
+                "end_date": end_date,
+                "timestamp": datetime.now().isoformat(),
+                "status": "processing"
+            }
+            
+            # 1. 爬取新聞
+            print("\n📰 步驟 1: 爬取新聞...")
+            try:
+                news_list = self.crawler_manager.crawl_all_sources(
+                    stock_name, 
+                    limit=self.config["news_limit"],
+                    start_date=start_date,
+                    end_date=end_date
+                )
+                result["news_count"] = len(news_list)
+                print(f"📊 爬取結果: 獲得 {len(news_list)} 篇新聞")
+                
+                if not news_list:
+                    print("⚠️ 未爬取到任何新聞，將使用模擬數據繼續流程")
+                    news_list = [
+                        {
+                            "title": f"{stock_name} 相關新聞",
+                            "text": f"這是關於 {stock_name} 的模擬新聞內容，用於測試系統流程。",
+                            "url": "http://example.com/mock",
+                            "date": datetime.now().strftime("%Y-%m-%d"),
+                            "source": "模擬數據"
+                        }
+                    ]
+                    result["news_count"] = len(news_list)
+                    print("✅ 已創建模擬新聞數據")
+                
+            except Exception as e:
+                print(f"❌ 爬取新聞時發生錯誤: {e}")
+                print("⚠️ 將使用模擬數據繼續流程")
+                news_list = [
+                    {
+                        "title": f"{stock_name} 相關新聞",
+                        "text": f"這是關於 {stock_name} 的模擬新聞內容，用於測試系統流程。",
+                        "url": "http://example.com/mock",
+                        "date": datetime.now().strftime("%Y-%m-%d"),
+                        "source": "模擬數據"
+                    }
+                ]
+                result["news_count"] = len(news_list)
+                print("✅ 已創建模擬新聞數據")
+            
+            # 2. 過濾新聞
+            print("\n🔍 步驟 2: 過濾新聞...")
+            filtered_news = self.news_filter.filter_news(news_list, stock_name)
+            result["filtered_news_count"] = len(filtered_news)
+            
+            # 3. 分析新聞內容
+            print("\n📊 步驟 3: 分析新聞內容...")
+            content_analysis = self.content_analyzer.analyze_news_content(filtered_news)
+            result["content_analysis"] = content_analysis
+            
+            # 4/5. 分塊 + 嵌入（使用簡化流程）
+            if self.config.get("use_simple_split_embed", True):
+                print("\n✂️ 步驟 4: 文本分塊(換行, >min_len)...")
+                print("\n🔢 步驟 5: 文本嵌入(簡化模型)...")
+                embeddings, chunk_ids, metadata = self._split_and_embed(filtered_news)
+            else:
+                print("\n✂️ 步驟 4: 文本分塊...")
+                chunks = self.chunker.chunk_news(filtered_news)
+                result["chunk_count"] = len(chunks)
+                print("\n🔢 步驟 5: 文本嵌入...")
+                embeddings, chunk_ids, metadata = self.embedding_manager.embed_chunks(chunks)
+            
+            result["chunk_count"] = int(embeddings.shape[0]) if embeddings.size else 0
+            result["embedding_dim"] = int(embeddings.shape[1]) if embeddings.size else 0
+            
+            # 6. 構建向量資料庫
+            print("\n🗄️ 步驟 6: 構建向量資料庫...")
+            vector_db_path = self.output_dir / "vector_db"
+            self.embedding_manager.save_embeddings(embeddings, chunk_ids, metadata, str(vector_db_path))
+            
+            vector_db = VectorDatabase(result["embedding_dim"], self.config["vector_db_type"])
+            if result["chunk_count"] > 0:
+                vector_db.build_index(embeddings, metadata, chunk_ids)
+                vector_db.save_database(str(vector_db_path))
+            else:
+                print("⚠️ 無可用文本塊，略過索引構建")
+            
+            # 7. 技術分析
+            print("\n📈 步驟 7: 技術分析...")
+            if stock_symbol:
+                stock_data = self.technical_analyzer.get_stock_data(stock_symbol, days=90)
+                if not stock_data.empty:
+                    stock_data_with_indicators = self.technical_analyzer.analyze_all_indicators(stock_data)
+                    technical_analysis = self.technical_analyzer.generate_technical_analysis(
+                        stock_data_with_indicators, stock_name
+                    )
+                    result["technical_analysis"] = technical_analysis
+                    
+                    # 生成雙圖表
+                    print("\n🎨 步驟 7.1: 生成技術分析圖表...")
+                    print("  📊 生成第一張圖：收盤價+成交量分析圖")
+                    print("  📈 生成第二張圖：K線+MA+MACD+RSI技術分析圖")
+                    charts = self.chart_generator.generate_dual_charts(stock_data_with_indicators, stock_name, stock_symbol)
+                    result["charts"] = charts
+                else:
+                    result["technical_analysis"] = {"error": "無法獲取股票數據"}
+            else:
+                result["technical_analysis"] = {"error": "未提供股票代號"}
+            
+            # 8. 保存結果
+            print("\n💾 步驟 8: 保存結果...")
+            self._save_results(result)
+            
+            result["status"] = "completed"
+            print(f"\n🎉 {stock_name} 的圖表生成流程已完成！")
+            
+        except Exception as e:
+            print(f"\n❌ 圖表生成流程失敗: {e}")
+            result["status"] = "failed"
+            result["error"] = str(e)
+        
+        return result
+    
     def _generate_segmented_videos(self, stock_name: str, stock_symbol: str) -> List[Dict[str, Any]]:
         """分段生成影片"""
         try:
@@ -844,8 +979,29 @@ def main():
                 print("❌ 結束日期格式錯誤，使用預設值")
                 end_date = None
     
-    # 運行完整流程
-    result = system.run_full_pipeline(stock_name, stock_symbol, start_date, end_date)
+    # 選擇執行模式
+    print("\n選擇執行模式:")
+    print("1. 只做分析 (不生成影片)")
+    print("2. 完整流程 (包含影片生成)")
+    print("3. 只到圖表生成 (不生成講稿和影片)")
+    
+    mode = input("請選擇模式 (1/2/3，預設 1): ").strip()
+    if not mode:
+        mode = "1"
+    
+    # 根據模式執行不同流程
+    if mode == "1":
+        # 只做分析
+        result = system.run_full_pipeline(stock_name, stock_symbol, start_date, end_date)
+    elif mode == "2":
+        # 完整流程
+        result = system.run_unity_pipeline(stock_name, stock_symbol)
+    elif mode == "3":
+        # 只到圖表生成
+        result = system.run_chart_only_pipeline(stock_name, stock_symbol, start_date, end_date)
+    else:
+        print("❌ 無效選擇，使用預設模式 1")
+        result = system.run_full_pipeline(stock_name, stock_symbol, start_date, end_date)
     
     # 顯示結果摘要
     print("\n" + "=" * 60)
