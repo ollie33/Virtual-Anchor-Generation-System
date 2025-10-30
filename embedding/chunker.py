@@ -12,16 +12,12 @@ from crawler import NewsItem
 class TextChunker:
     """文本分塊器"""
     
-    def __init__(self, chunk_size: int = 512, chunk_overlap: int = 50):
-        """
-        初始化分塊器
-        
-        Args:
-            chunk_size: 每個塊的最大字符數
-            chunk_overlap: 相鄰塊之間的重疊字符數
-        """
+    #系統主要會用main.py裡面chunk_size和 chunk_overlap的參數設定
+    def __init__(self, chunk_size: int = 512, chunk_overlap: int = 50, use_normalization: bool = False):
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
+        self.use_normalization = use_normalization
+        
     
     def chunk_news(self, news_list: List[NewsItem]) -> List[Dict[str, Any]]:
         """
@@ -112,6 +108,7 @@ class TextChunker:
     
     def _create_chunk(self, chunk_id: int, text: str, news: NewsItem) -> Dict[str, Any]:
         """創建文本塊"""
+    
         return {
             "chunk_id": chunk_id,
             "text": text,
@@ -138,8 +135,8 @@ class TextChunker:
 class SmartChunker(TextChunker):
     """智能分塊器，根據語義進行分塊"""
     
-    def __init__(self, chunk_size: int = 512, chunk_overlap: int = 50):
-        super().__init__(chunk_size, chunk_overlap)
+    def __init__(self, chunk_size: int = 512, chunk_overlap: int = 50, use_normalization: bool = False):
+        super().__init__(chunk_size, chunk_overlap, use_normalization)
         
         # 段落分隔符
         self.paragraph_separators = [

@@ -5,6 +5,8 @@
 提供多種文本嵌入方法
 """
 
+# 在檔案頂部添加
+from preprocessing.semantic_normalizer import SemanticNormalizer
 from typing import List, Dict, Any, Optional, Union
 import numpy as np
 import json
@@ -132,7 +134,7 @@ class TFIDFEmbedder(TextEmbedder):
     
     def _init_jieba(self):
         """初始化 jieba"""
-        jieba.initialize()
+        jieba.initialize()  # pyright: ignore[reportUndefinedVariable]
         # 添加金融相關詞彙
         finance_words = [
             '股價', '股票', '投資', '財經', '股市', '證券', '基金', '理財',
@@ -141,7 +143,7 @@ class TFIDFEmbedder(TextEmbedder):
             '外資', '投信', '自營商', '融資', '融券', '信用交易'
         ]
         for word in finance_words:
-            jieba.add_word(word)
+            jieba.add_word(word)  # pyright: ignore[reportUndefinedVariable]
     
     def fit(self, texts: List[str]):
         """擬合 TF-IDF 向量器"""
@@ -171,9 +173,9 @@ class TFIDFEmbedder(TextEmbedder):
         processed_texts = []
         
         for text in texts:
-            if JIEBA_AVAILABLE:
+            if JIEBA_AVAILABLE:  # pyright: ignore[reportUndefinedVariable]
                 # 使用 jieba 分詞
-                words = jieba.cut(text)
+                words = jieba.cut(text)  # pyright: ignore[reportUndefinedVariable]
                 processed_text = " ".join(words)
             else:
                 # 簡單的字符級處理
@@ -203,8 +205,9 @@ class EmbeddingManager:
     """嵌入管理器，統一管理文本嵌入功能"""
     
     def __init__(self, embedder_type: str = "sentence_transformer", 
-                 model_name: str = "intfloat/multilingual-e5-base", 
-                 chunk_size: int = 500, chunk_overlap: int = 50):
+             model_name: str = "intfloat/multilingual-e5-base", 
+             chunk_size: int = 500, chunk_overlap: int = 50,#系統主要會用main.py裡面chunk_size和 chunk_overlap的參數設定
+             use_normalization: bool = True):  # 新增參數
         """
         初始化嵌入管理器
         
@@ -217,7 +220,15 @@ class EmbeddingManager:
         self.embedder_type = embedder_type
         self.embedder = None
         self._init_embedder(model_name=model_name, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-    
+        
+        # 初始化語意標準化
+        self.use_normalization = use_normalization
+        if use_normalization:
+            self.normalizer = SemanticNormalizer()
+        else:
+            self.normalizer = None
+
+
     def _init_embedder(self, **kwargs):
         """初始化嵌入器"""
         if self.embedder_type == "sentence_transformer":
@@ -234,10 +245,6 @@ class EmbeddingManager:
             else:
                 raise ValueError(f"不支持的嵌入器類型: {self.embedder_type}")
         
-        # 初始化分塊器
-        chunk_size = kwargs.get('chunk_size', 500)
-        chunk_overlap = kwargs.get('chunk_overlap', 50)
-        self.chunker = SmartChunker(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     
     def embed_chunks(self, chunks: List[Dict[str, Any]]) -> tuple:
         """
@@ -249,13 +256,22 @@ class EmbeddingManager:
         Returns:
             tuple: (embeddings, chunk_ids, metadata)
         """
+        # 在處理 chunks 之前添加標準化邏輯
+        if self.normalizer:
+            normalized_chunks = []
+            for chunk in chunks:
+                normalized_text = self.normalizer.normalize_text(chunk["text"])
+                normalized_chunk = dict(chunk)
+                normalized_chunk["text"] = normalized_text
+                normalized_chunks.append(normalized_chunk)
+            chunks = normalized_chunks
         if not chunks:
             return np.array([]), [], []
         
         # 提取文本
         texts = [chunk["text"] for chunk in chunks]
         chunk_ids = [chunk["chunk_id"] for chunk in chunks]
-        metadata = [chunk["metadata"] for chunk in chunks]
+        metadata = [dict(chunk["metadata"], text=chunk["text"]) for chunk in chunks]  # ✅ 包含 text
         
         # 如果是 TF-IDF 且未擬合，先擬合
         if isinstance(self.embedder, TFIDFEmbedder) and not self.embedder.vectorizer:

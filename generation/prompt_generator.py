@@ -68,7 +68,7 @@ class PromptGenerator:
 消息面：{news_summary}
 
 【固定格式要求】
-講稿必須嚴格按照以下四段結構：
+講稿必須嚴格按照以下四段結構，每段之間用空行分隔：
 
 第一段：以「各位觀眾，大家好，我是今日的財經主播阿翊。」開頭，接著描述當前股價表現和基本數據
 
@@ -82,7 +82,8 @@ class PromptGenerator:
 - 技術指標要口語化說明
 - 總字數控制在400字內
 - 四段之間要有邏輯連接
-- 嚴格按照四段結構，不要額外分段"""
+- 嚴格按照四段結構，每段之間用空行分隔
+- 不要額外分段，保持四段格式"""
         
         return prompt.strip()
     
@@ -100,7 +101,25 @@ class PromptGenerator:
             price = technical_analysis['current_price']
             change = technical_analysis.get('price_change', 0)
             pct = technical_analysis.get('price_change_pct', 0)
-            parts.append(f"{price}({change:+g},{pct:+.1f}%)")
+            
+            # 安全處理數字格式化
+            try:
+                if isinstance(change, (int, float)):
+                    change_str = f"{change:+g}"
+                else:
+                    change_str = str(change)
+            except:
+                change_str = str(change)
+                
+            try:
+                if isinstance(pct, (int, float)):
+                    pct_str = f"{pct:+.1f}"
+                else:
+                    pct_str = str(pct)
+            except:
+                pct_str = str(pct)
+            
+            parts.append(f"{price}({change_str},{pct_str}%)")
         
         # 關鍵指標
         if "indicators" in technical_analysis:
@@ -117,7 +136,13 @@ class PromptGenerator:
             
             if "rsi" in indicators:
                 rsi = indicators["rsi"]
-                parts.append(f"RSI{rsi['value']:.0f}({rsi['trend']})")
+                try:
+                    if isinstance(rsi['value'], (int, float)):
+                        parts.append(f"RSI{rsi['value']:.0f}({rsi.get('trend', 'N/A')})")
+                    else:
+                        parts.append(f"RSI{rsi['value']}({rsi.get('trend', 'N/A')})")
+                except:
+                    parts.append(f"RSI{rsi.get('value', 'N/A')}({rsi.get('trend', 'N/A')})")
             
             if "bollinger_bands" in indicators:
                 bb = indicators["bollinger_bands"]

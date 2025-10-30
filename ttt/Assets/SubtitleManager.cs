@@ -16,6 +16,8 @@ public class SubtitleManager : MonoBehaviour
     private int currentIndex = 0;
     private RectTransform backgroundRect;
 
+    private LogoManager logoManager;
+
     void Awake()
     {
         TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts/GeneratedFont");
@@ -33,6 +35,10 @@ public class SubtitleManager : MonoBehaviour
 
     void Start()
     {
+        logoManager = FindObjectOfType<LogoManager>();
+        if (logoManager == null)
+            Debug.LogWarning("⚠️ 找不到 LogoManager，Logo 不會顯示。");
+
         LoadScript();
         StartSubtitles();
 
@@ -170,6 +176,12 @@ public class SubtitleManager : MonoBehaviour
             if (am != null)
             {
                 am.CheckKeywordAndShowArrow(sentence);
+            }
+
+            // 每句字幕時呼叫LogoManager顯示對應logo
+            if (logoManager != null && sentence != "<EMPTY_LINE>")
+            {
+                logoManager.CheckKeywordAndShowLogo(sentence);
             }
 
             if (sentence == "<EMPTY_LINE>")

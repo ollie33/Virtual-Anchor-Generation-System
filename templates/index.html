@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>股票財經播報系統</title>
+  <style>
+    body{background:#eaf6fa;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;margin:0}
+    .container{max-width:1080px;margin:0 auto;padding:28px}
+    h1{text-align:center;margin:10px 0 4px 0;font-size:20px;color:#16456a;}
+    p.sub{text-align:center;color:#16456a;opacity: 0.7;margin:0 0 16px 0}
+    .card{background:#fff;border-radius:12px;padding:24px 24px 18px 24px;box-shadow:0 2px 12px rgba(0,0,0,.1);margin-bottom:18px}
+    input{ width:100%; max-width:480px; }
+    .row { display:flex; gap:24px; flex-wrap:nowrap; }
+    .col { flex:1 1 0; min-width:0; }
+    label{display:block;color:#16456a;margin-bottom:8px;font-weight:600}
+    input{width:100%;padding:14px 14px;border:2px solid #c6dddf;border-radius:10px;font-size:16px}
+    input:focus{
+    outline: none;                 /* 移除預設藍框（Mac 常見） */
+    border-color: #8696a7;         /* 聚焦時外框顏色 */
+    box-shadow: 0 0 0 3px rgba(43,108,176,.15); /* 外圈高亮暈光（可選） */
+    background-color: #fff;        /* 需要的話可微調底色 */
+    }
+    .actions{margin-top:10px; text-align:center;}
+    button{background:#368cd1;color:#fff;border:none;border-radius:8px;padding:10px 16px;cursor:pointer}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    .stage{
+    background:#292b2d;border-radius:12px;height:520px;color:#cbd5e0;display:flex;align-items:center;justify-content:center;margin-top:20px;
+    /* 新增的邊框樣式 */
+    border:10px solid #14161a;      /* 邊框顏色/粗細 */
+    box-shadow:0 6px 18px rgba(0,0,0,.12);  /* 可選，增加立體感 */
+    overflow:hidden;                /* 確保圓角不被內部影片溢出破壞 */
+    }
+    .stage-inner{text-align:center}
+    .video{width:100%;height:100%;border:none;border-radius:12px;background:#000}
+    .status{margin-top:8px;color:#14161a;font-size:14px}
+  </style>
+  <script>
+    let es = null;
+    let playing = false;
+    let queue = [];
+
+    async function startGenerate(){
+      const nameEl = document.getElementById('stock_name');
+      const codeEl = document.getElementById('stock_symbol');
+      const stock_name = nameEl.value.trim();
+      const stock_symbol = codeEl.value.trim();
+
+      // 前端驗證：股票名稱必填
+      if(!stock_name){
+        alert('股票名稱不能為空');
+        nameEl.focus();
+        return;
+      }
+
+      // 前端驗證：股票代碼必填且為四碼數字
+      const codeOk = /^\d{4}$/.test(stock_symbol);
+      if(!codeOk){
+        alert('股票代碼需為四碼數字');
+        codeEl.focus();
+        return;
+      }
+
+      // 正規化台股代碼：自動補 .TW
+      const normalizedSymbol = `${stock_symbol}.TW`;
+
+      setStatus('送出請求中...');
+      disableButton(true);
+      try{
+        const resp = await fetch('/api/generate',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({stock_name,stock_symbol: normalizedSymbol})
+        });
+        const data = await resp.json();
+        if(!resp.ok){ throw new Error(data.error||'發生錯誤'); }
+        subscribeSSE(data.task_id);
+        setStatus('已建立任務，等待第一段影片...');
+      }catch(err){
+        alert(err.message||err);
+        disableButton(false);
+      }
+    }
+
+    function subscribeSSE(taskId){
+      if(es){ es.close(); }
+      es = new EventSource(`/api/stream/${taskId}`);
+      es.onmessage = (e)=>{
+        try{
+          const evt = JSON.parse(e.data);
+          if(evt.type==='status'){
+            setStatus(evt.message||'');
+          }else if(evt.type==='video_ready'){
+            const url = `/static/videos/${evt.filename}`;
+            queue.push(url);
+            setStatus(`第 ${evt.segment} 段就緒`);
+            tryPlayNext();
+          }else if(evt.type==='completed'){
+            setStatus(`全部完成，共 ${evt.segments} 段`);
+            // 停止自動重連，重置狀態
+            if(es){ es.close(); es = null; }
+            queue = [];
+            playing = false;
+            disableButton(false);
+          }else if(evt.type==='error'){
+            setStatus(`錯誤：${evt.message}`);
+            // 停止自動重連，重置狀態
+            if(es){ es.close(); es = null; }
+            queue = [];
+            playing = false;
+            disableButton(false);
+          }
+        }catch(err){
+          console.warn('SSE parse error', err);
+        }
+      };
+    }
+
+    function tryPlayNext(){
+      if(playing) return;
+      if(queue.length===0) return;
+      const url = queue.shift();
+      const video = ensureVideo();
+      playing = true;
+      video.src = url;
+      video.play().catch(()=>{});
+      video.onended = ()=>{
+        playing = false;
+        tryPlayNext();
+      };
+    }
+
+    function ensureVideo(){
+      let video = document.getElementById('player');
+      if(!video){
+        const container = document.getElementById('stage');
+        container.innerHTML = '';
+        video = document.createElement('video');
+        video.id = 'player';
+        video.className = 'video';
+        video.controls = true;
+        video.playsInline = true;
+        video.autoplay = true;
+        container.appendChild(video);
+      }
+      return video;
+    }
+
+    function setStatus(msg){
+      const el = document.getElementById('status');
+      el.textContent = msg || '';
+    }
+    function disableButton(disabled){
+      document.getElementById('submitBtn').disabled = disabled;
+    }
+  </script>
+</head>
+<body>
+  <div class="container">
+    <h1>股票財經播報系統</h1>
+    <p class="sub">輸入股票資訊以生成財經播報影片</p>
+
+    <div class="card">
+      <div class="row">
+        <div class="col">
+          <label for="stock_name">股票名稱</label>
+          <input id="stock_name" placeholder="請輸入股票名稱">
+        </div>
+        <div class="col">
+          <label for="stock_symbol">股票代碼</label>
+          <input id="stock_symbol" placeholder="請輸入股票代碼" inputmode="numeric" pattern="\d{4}" maxlength="4">
+        </div>
+      </div>
+      <div class="actions">
+        <button id="submitBtn" onclick="startGenerate()">生成播報影片</button>
+      </div>
+    </div>
+
+    <div id="stage" class="stage">
+      <div class="stage-inner">
+        <div style="font-size:64px">🎬</div>
+        <div>播報影片將顯示於此處</div>
+      </div>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+</body>
+</html>
+
+

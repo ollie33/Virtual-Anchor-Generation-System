@@ -28,7 +28,7 @@ class AnueCrawler(BaseCrawler):
         })
         self.seen_urls: Set[str] = set()
         
-    def crawl_news(self, stock_name: str, limit: int = 10,
+    def crawl_news(self, stock_name: str, limit: int = 5,
                    start_date: Optional[str] = None,
                    end_date: Optional[str] = None) -> List[NewsItem]:
         """
@@ -80,24 +80,7 @@ class AnueCrawler(BaseCrawler):
         if keyword_lower in content_lower:
             return True
 
-        variants = {
-            '鴻海': ['鴻海精密', 'foxconn', '富士康'],
-            '台積電': ['tsmc', '台灣積體電路'],
-            '聯發科': ['mediatek'],
-            '廣達': ['廣達電腦', 'quanta'],
-            '中華電': ['中華電信', 'chunghwa telecom'],
-            '聯電': ['umc', '聯華電子'],
-            '兆豐金控': ['兆豐金', '2886', 'mega financial', 'mega holdings'],
-            '兆豐金': ['兆豐金控', '2886', 'mega financial', 'mega holdings'],
-            '臺企銀': ['台灣企銀', '台企銀', '2834'],
-            '台灣企銀': ['臺企銀', '台企銀', '2834'],
-            '台企銀': ['臺企銀', '台灣企銀', '2834']
-        }
-
-        if keyword in variants:
-            for variant in variants[keyword]:
-                if variant.lower() in content_lower:
-                    return True
+        
         return False
 
     def standardize_date(self, date_str: str) -> str:
@@ -347,6 +330,13 @@ class AnueCrawler(BaseCrawler):
 
         except Exception as e:
             print(f"🔴 [{self.name}] 搜尋錯誤: {str(e)}")
+        # --- 測試原始爬蟲列表返回內容---
+        #print("---------- AnueCrawler search_news_by_keyword 原始結果 ----------")
+        # 為了更易讀，可以逐條打印，或者使用 pprint
+        #import pprint
+        #pprint.pprint(news_list)
+        #print("---------------------------------------------------------------")
+        # --------------------------------
 
         return news_list, total_attempts
     

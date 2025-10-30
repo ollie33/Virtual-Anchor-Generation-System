@@ -17,13 +17,87 @@ class SemanticNormalizer:
         self.term_mapping = self._build_term_mapping()
         self.reverse_mapping = self._build_reverse_mapping()
         self.category_mapping = self._build_category_mapping()
+        # 建立一個由「所有同義詞」組成的「單一正則表達式」
+        # 關鍵：按長度排序(reverse=True)，確保「5日均線」會優先於「5日線」被匹配
+        all_synonyms = sorted(self.reverse_mapping.keys(), key=len, reverse=True)
         
-        print("✅ 語意標準化處理器初始化完成")
-        print(f"📚 已載入 {len(self.term_mapping)} 個標準詞彙")
+        try:
+            # 使用 | (OR) 串聯所有同義詞，並用 \b 確保詞邊界
+            pattern_string = r'\b(' + '|'.join(map(re.escape, all_synonyms)) + r')\b'
+            
+            # 預先編譯正則表達式，存入 self.regex_pattern
+            self.regex_pattern = re.compile(pattern_string)
+            
+            print("✅ 語意標準化處理器初始化完成")
+            print(f"📚 已載入 {len(self.term_mapping)} 個標準詞彙")
+            print(f"🚀 已編譯 {len(all_synonyms)} 個同義詞至 Regex")
+            
+        except re.error as e:
+            print(f"❌ 編譯 Regex 失敗: {e} - 同義詞列表可能包含無效字元")
+            # 即使失敗，也創建一个空的 pattern，避免後續調用時出錯
+            self.regex_pattern = re.compile(r'a^') # 永远不匹配的模式
     
     def _build_term_mapping(self) -> Dict[str, List[str]]:
         """建立標準化詞典"""
         return {
+            # ===== 公司實體類 =====
+            "南亞科 (2408.TW)": ["南亞科", "2408"],
+            "華邦電 (2344.TW)": ["華邦電", "華邦", "2344"],
+            "旺宏 (2337.TW)": ["旺宏", "2337"],
+            "力積電 (6770.TW)": ["力積電", "6770"],
+            "世界先進 (5347.TW)": ["世界先進", "5347"],
+            "聯電 (2303.TW)": ["聯電", "2303", "UMC"],
+            "台勝科 (3532.TW)": ["台勝科", "3532"],
+            "環球晶 (6488.TW)": ["環球晶", "6488"],
+            "合晶 (6182.TW)": ["合晶", "6182"],
+            "中美晶 (5483.TW)": ["中美晶", "5483"],
+            "台達電 (2308.TW)": ["台達電", "2308"],
+            "聯詠 (3034.TW)": ["聯詠", "3034"],
+            "瑞昱 (2379.TW)": ["瑞昱", "2379"],
+            "日月光投控 (3711.TW)": ["日月光", "3711", "ASE"],
+            "國泰金 (2882.TW)": ["國泰金", "2882"],
+            "富邦金 (2881.TW)": ["富邦金", "2881"],
+            "中信金 (2891.TW)": ["中信金", "2891"],
+            "兆豐金 (2886.TW)": ["兆豐金", "2886"],
+            "玉山金 (2884.TW)": ["玉山金", "玉山銀行", "2884"],
+            "開發金 (2883.TW)": ["開發金", "2883"],
+            "華碩 (2357.TW)": ["華碩", "ASUS", "2357"],
+            "宏碁 (2353.TW)": ["宏碁", "ACER", "2353"],
+            "技嘉 (2376.TW)": ["技嘉", "GIGABYTE", "2376"],
+            "緯創 (3231.TW)": ["緯創", "Wistron", "3231"],
+            "和碩 (4938.TW)": ["和碩", "Pegatron", "4938"],
+            "英業達 (2356.TW)": ["英業達", "Inventec", "2356"],
+            "光寶科 (2301.TW)": ["光寶科", "光寶", "2301"],
+            "台泥 (1101.TW)": ["台泥", "1101"],
+            "亞泥 (1102.TW)": ["亞泥", "1102"],
+            "長榮 (2603.TW)": ["長榮", "2603", "長榮海運"],
+            "陽明 (2609.TW)": ["陽明", "2609", "陽明海運"],
+            "萬海 (2615.TW)": ["萬海", "2615"],
+            "仁寶 (2324.TW)": ["仁寶", "2324"],
+            "台新金 (2887.TW)": ["台新金", "台新銀行", "2887"],
+            "中鋼 (2002.TW)": ["中鋼", "2002"],
+            "台積電 (2330.TW)": ["台積電", "積電", "TSMC", "2330"], 
+            "聯發科 (2454.TW)": ["聯發科", "發哥", "2454"], 
+            "鴻海 (2317.TW)": ["鴻海", "2317"], 
+            "廣達 (2382.TW)": ["廣達", "2382"], 
+            "中華電 (2412.TW)": ["中華電", "中華電信", "2412"],
+            "台灣大 (3045.TW)": ["台灣大", "台灣大哥大", "3045"],
+            "遠傳 (4904.TW)": ["遠傳", "遠傳電信", "4904"],
+            "大立光 (3008.TW)": ["大立光", "3008"],
+            "矽力-KY (6415.TW)": ["矽力-KY", "6415"],
+            "欣興 (3037.TW)": ["欣興", "3037"],
+            "台灣50 (0050.TW)": ["台灣50", "0050"],
+
+            # ===== 台灣市場術語 =====
+            "三大法人": ["三大法人", "外資及陸資"],
+            "法說會": ["法說會", "法人說明會", "投資人會議"],
+            "當沖": ["當沖", "當日沖銷", "T+0"],
+            "存股": ["存股", "長期投資", "價值投資", "定期定額"],
+            "除權息": ["除權息", "配息", "配股", "填息", "填權"],
+            "量縮": ["量縮", "成交量下降", "縮量"],
+            "爆量": ["爆量", "成交量暴增", "大量成交"],
+            "股東會": ["股東會", "股東大會", "年度股東會"],
+
             # ===== 技術指標類 =====
             "MA5": ["5日均線", "5日移動平均線", "5日均價", "5日線", "五日線", "五日均線"],
             "MA10": ["10日均線", "10日移動平均線", "10日均價", "10日線", "十日線", "十日均線"],
@@ -31,7 +105,6 @@ class SemanticNormalizer:
             "MA60": ["60日均線", "60日移動平均線", "60日均價", "60日線", "季線", "六十日線"],
             "MA120": ["120日均線", "120日移動平均線", "120日均價", "120日線", "半年線"],
             "MA240": ["240日均線", "240日移動平均線", "240日均價", "240日線", "年線"],
-            
             "MACD": ["指數平滑異同移動平均線", "MACD指標", "MACD線", "指數平滑異同"],
             "RSI": ["相對強弱指標", "RSI指標", "相對強弱", "強弱指標"],
             "KD": ["隨機指標", "KD指標", "KD線", "隨機"],
@@ -56,6 +129,7 @@ class SemanticNormalizer:
             "淨利率": ["淨利率", "淨利", "淨利益率", "淨利益"],
             "ROE": ["股東權益報酬率", "ROE", "權益報酬率", "股東報酬率"],
             "ROA": ["資產報酬率", "ROA", "總資產報酬率"],
+            "EPS": ["每股盈餘", "EPS", "每股收益", "每股淨利"],
             
             # ===== 交易術語類 =====
             "成交量": ["成交量", "成交股數", "交易量", "量能", "量"],
@@ -143,9 +217,25 @@ class SemanticNormalizer:
                 reverse_map[synonym] = standard_term
         return reverse_map
     
+    # -
     def _build_category_mapping(self) -> Dict[str, List[str]]:
         """建立分類映射（標準詞彙 -> 分類）"""
         categories = {
+            "公司實體類": [
+                "南亞科 (2408.TW)", "華邦電 (2344.TW)", "旺宏 (2337.TW)", "力積電 (6770.TW)", 
+                "世界先進 (5347.TW)", "聯電 (2303.TW)", "台勝科 (3532.TW)", "環球晶 (6488.TW)", 
+                "合晶 (6182.TW)", "中美晶 (5483.TW)", "台達電 (2308.TW)", "聯詠 (3034.TW)", 
+                "瑞昱 (2379.TW)", "日月光投控 (3711.TW)", "國泰金 (2882.TW)", "富邦金 (2881.TW)", 
+                "中信金 (2891.TW)", "兆豐金 (2886.TW)", "玉山金 (2884.TW)", "開發金 (2883.TW)", 
+                "華碩 (2357.TW)", "宏碁 (2353.TW)", "技嘉 (2376.TW)", "緯創 (3231.TW)", 
+                "和碩 (4938.TW)", "英業達 (2356.TW)", "光寶科 (2301.TW)", "台泥 (1101.TW)", 
+                "亞泥 (1102.TW)", "長榮 (2603.TW)", "陽明 (2609.TW)", "萬海 (2615.TW)", 
+                "仁寶 (2324.TW)", "台新金 (2887.TW)", "中鋼 (2002.TW)", 
+                "台積電 (2330.TW)", "聯發科 (2454.TW)", "鴻海 (2317.TW)", "廣達 (2382.TW)", 
+                "中華電 (2412.TW)", "台灣大 (3045.TW)", "遠傳 (4904.TW)", "大立光 (3008.TW)", 
+                "矽力-KY (6415.TW)", "欣興 (3037.TW)", "台灣50 (0050.TW)"
+            ],
+            "台灣市場術語": [ "三大法人", "法說會", "當沖", "存股", "除權息", "量縮", "爆量", "股東會"],
             "技術指標": ["MA5", "MA10", "MA20", "MA60", "MA120", "MA240", "MACD", "RSI", "KD", "布林通道", "威廉指標"],
             "市場狀態": ["多頭", "空頭", "盤整", "突破", "跌破", "超買", "超賣"],
             "財報術語": ["營收", "獲利", "成長", "衰退", "毛利率", "淨利率", "ROE", "ROA"],
@@ -173,7 +263,7 @@ class SemanticNormalizer:
     
     def normalize_text(self, text: str) -> str:
         """
-        標準化文本
+        標準化文本 (高效能版)
         
         Args:
             text: 原始文本
@@ -181,23 +271,25 @@ class SemanticNormalizer:
         Returns:
             str: 標準化後的文本
         """
-        if not text:
+        if not text or not self.regex_pattern:
             return text
         
-        normalized_text = text
-        
-        # 替換同義詞為標準詞彙
-        for standard_term, synonyms in self.term_mapping.items():
-            for synonym in synonyms:
-                # 使用正則表達式確保完整詞彙匹配
-                pattern = r'\b' + re.escape(synonym) + r'\b'
-                normalized_text = re.sub(pattern, standard_term, normalized_text)
-        
-        return normalized_text
+        # 定義一個「回呼函式 (callback)」
+        # 當 re.sub 找到匹配時，會呼叫此函式
+        def replace_callback(match):
+            # 獲取匹配到的同義詞 (例如 "月線")
+            matched_synonym = match.group(0)
+            
+            # 從「答案本」(reverse_mapping) 中查找標準詞 (回傳 "MA20")
+            # 使用 .get 避免因意外未匹配到的同義詞而發生錯誤
+            return self.reverse_mapping.get(matched_synonym, matched_synonym)
+
+        # 使用編譯好的 regex_pattern 執行「一次性」掃描與替換
+        return self.regex_pattern.sub(replace_callback, text)
     
     def get_standard_terms(self, text: str) -> List[str]:
         """
-        提取文本中的標準詞彙
+        提取文本中的標準詞彙 (高效能且準確版)
         
         Args:
             text: 文本內容
@@ -205,21 +297,21 @@ class SemanticNormalizer:
         Returns:
             List[str]: 找到的標準詞彙列表
         """
-        found_terms = []
+        if not text or not self.regex_pattern:
+            return []
         
-        for standard_term, synonyms in self.term_mapping.items():
-            # 檢查標準詞彙
-            if standard_term in text:
-                found_terms.append(standard_term)
-                continue
-            
-            # 檢查同義詞
-            for synonym in synonyms:
-                if synonym in text:
-                    found_terms.append(standard_term)
-                    break
+        # 1. 使用與 normalize_text 相同的「超級正則表達式」
+        #    找出所有匹配到的「同義詞」
+        found_synonyms = self.regex_pattern.findall(text)
         
-        return list(set(found_terms))  # 去重
+        # 2. 將找到的「同義詞」列表，轉換回「標準詞彙」
+        found_terms = set()
+        for synonym in found_synonyms:
+            # 查「答案本」 (reverse_mapping)
+            if synonym in self.reverse_mapping:
+                found_terms.add(self.reverse_mapping[synonym])
+        
+        return list(found_terms)  # set() 會自動處理去重
     
     def get_terms_by_category(self, text: str, category: str = None) -> Dict[str, List[str]]:
         """
