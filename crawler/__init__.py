@@ -16,7 +16,7 @@ class BaseCrawler(ABC):
     """爬蟲基類"""
     
     @abstractmethod
-    def crawl_news(self, stock_name: str, limit: int = 10, 
+    def crawl_news(self, stock_name: str, limit: int = 15, 
                    start_date: Optional[str] = None, 
                    end_date: Optional[str] = None) -> List[NewsItem]:
         """
@@ -54,7 +54,7 @@ class CrawlerManager:
         self.crawlers.append(crawler)
         print(f"✅ 已註冊爬蟲: {crawler.__class__.__name__}")
     
-    def crawl_all_sources(self, stock_name: str, limit: int = 10,
+    def crawl_all_sources(self, stock_name: str, limit: int = 15,
                           start_date: Optional[str] = None,
                           end_date: Optional[str] = None) -> List[NewsItem]:
         """

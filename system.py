@@ -65,7 +65,7 @@ class VirtualAnchorSystem:
             "chunk_size": 256,
             "chunk_overlap": 48,
             "vector_db_type": "IVF",
-            "news_limit": 10,
+            "news_limit": 15,
             "chart_output_dir": "charts",
             "script_output_dir": "scripts",
             # GPT 模型配置

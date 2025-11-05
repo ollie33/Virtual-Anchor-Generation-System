@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Yahoo 財經新聞爬蟲 - 統一標準版本
+Yahoo 財經新聞爬蟲 - 基於用戶提供的代碼
 實現 BaseCrawler 接口
 """
 
@@ -11,29 +11,41 @@ import urllib.parse
 import re
 import time
 import random
-from datetime import datetime, timedelta
-from typing import List, Optional, Set
+from datetime import datetime
+from typing import List, Optional, Set, Dict, Any
+
 from . import BaseCrawler, NewsItem
-from .crawler_utils import CrawlerUtils
 
 class YahooCrawler(BaseCrawler):
-    """Yahoo 財經新聞爬蟲 - 統一標準版本"""
+    """Yahoo 財經新聞爬蟲 - 基於用戶提供的代碼"""
     
     def __init__(self):
+        self.name = "Yahoo"
         self.base_url = "https://tw.news.yahoo.com"
         self.session = requests.Session()
-        self.session.headers.update(CrawlerUtils.get_random_headers())
+        self.session.headers.update(self._get_random_headers())
+        self.seen_urls: Set[str] = set()
+    
+    def _get_random_headers(self) -> Dict[str, str]:
+        """獲取隨機請求頭"""
+        user_agents = [
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15',
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0'
+        ]
         
-        # 爬取策略配置
-        self.max_attempts = 30
-        self.max_news = 5
-        self.request_interval = 1.0
+        return {
+            'User-Agent': random.choice(user_agents),
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
+            'Connection': 'keep-alive',
+        }
         
-    def crawl_news(self, stock_name: str, limit: int = 5, 
+    def crawl_news(self, stock_name: str, limit: int = 15, 
                    start_date: Optional[str] = None, 
                    end_date: Optional[str] = None) -> List[NewsItem]:
         """
-        爬取 Yahoo 新聞 - 統一標準版本
+        爬取 Yahoo 新聞 - 基於用戶提供的代碼
         
         Args:
             stock_name: 股票名稱
@@ -44,205 +56,348 @@ class YahooCrawler(BaseCrawler):
         Returns:
             List[NewsItem]: 新聞列表
         """
-        print(f"🔍 開始從 Yahoo 爬取 {stock_name} 的新聞...")
+        print(f"🔍 開始從Yahoo爬取 {stock_name} 的新聞...")
         
         try:
-            # 構建搜尋關鍵字
-            search_keywords = self._build_search_keywords(stock_name)
-            
             all_news = []
-            seen_urls: Set[str] = set()
-            attempts = 0
-            
-            for keyword in search_keywords[:3]:  # 限制關鍵字數量
-                if len(all_news) >= self.max_news or attempts >= self.max_attempts:
-                    break
                     
-                try:
-                    news_list = self._search_news(keyword, self.max_news - len(all_news), 
-                                                start_date, end_date, seen_urls)
-                    all_news.extend(news_list)
-                    attempts += 1
-                    time.sleep(self.request_interval)
-                except Exception as e:
-                    print(f"⚠️ 搜尋關鍵字 '{keyword}' 失敗: {e}")
-                    attempts += 1
-                    continue
+            try:
+                news_data_list = self._search_news(stock_name, limit)
+                
+                # 轉換為 NewsItem 格式
+                for news_data in news_data_list:
+                    if len(all_news) >= limit:
+                            break
+                        
+                    if self._within_date_range(news_data["date"], start_date, end_date):
+                        news_item = NewsItem(
+                            title=news_data["title"],
+                            text=news_data["text"],
+                            url=news_data["url"],
+                            date=news_data["date"],
+                            source="Yahoo"
+                        )
+                        all_news.append(news_item)
             
-            # 去重和排序
-            unique_news = self._remove_duplicates(all_news)
-            unique_news.sort(key=lambda x: x.date, reverse=True)
+            except Exception as e:
+                print(f"❌ Yahoo爬取失敗: {e}")
             
-            # 限制數量
-            final_news = unique_news[:limit]
-            
-            print(f"🎉 Yahoo 爬取完成，共獲得 {len(final_news)} 篇相關新聞")
-            return final_news
+            print(f"🎉 Yahoo爬取完成，共獲得 {len(all_news)} 篇相關新聞")
+            return all_news
             
         except Exception as e:
-            print(f"❌ Yahoo 爬取失敗: {e}")
+            print(f"❌ Yahoo爬取失敗: {e}")
             return []
     
-    def _build_search_keywords(self, stock_name: str) -> List[str]:
-        """構建搜尋關鍵字 - 使用統一的別名系統"""
-        aliases = CrawlerUtils.get_stock_aliases(stock_name)
-        # 以原始輸入優先，再加常見別名
-        ordered = [stock_name]
-        # 加入英文/代碼等（避免太多關鍵字造成阻擋，控制在 3~4 個）
-        extras = [a for a in aliases if a.lower() != stock_name.lower()]
-        # 簡單控量
-        ordered.extend(extras[:3])
-        return ordered
+    def is_relevant(self, content: str, stock_name: str) -> bool:
+        """關鍵字相關性檢查"""
+        if not content:
+            return False
+
+        content_lower = content.lower()
+        stock_name_lower = stock_name .lower()
+
+        if stock_name_lower in content_lower:
+            return True
+
+        variants = {
+            '鴻海': ['鴻海精密', 'foxconn', '富士康'],
+            '台積電': ['tsmc', '台灣積體電路'],
+            '聯發科': ['mediatek'],
+            '廣達': ['廣達電腦', 'quanta'],
+            '中華電': ['中華電信', 'chunghwa telecom'],
+            '聯電': ['umc', '聯華電子']
+        }
+
+        if stock_name in variants:
+            for variant in variants[stock_name]:
+                if variant.lower() in content_lower:
+                    return True
+        return False
+
+    def standardize_date(self, date_str: str) -> str:
+        """統一日期格式處理"""
+        try:
+            if 'T' in date_str:
+                try:
+                    dt = datetime.fromisoformat(date_str.replace('Z', '+00:00'))
+                    return dt.strftime("%Y-%m-%d %H:%M:%S")
+                except:
+                    pass
+
+            date_patterns = [
+                (r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', "%Y-%m-%d %H:%M:%S"),
+                (r'\d{4}-\d{2}-\d{2}', "%Y-%m-%d"),
+                (r'\d{4}/\d{2}/\d{2}', "%Y/%m/%d"),
+            ]
+
+            for pattern, format_str in date_patterns:
+                match = re.search(pattern, date_str)
+                if match:
+                    try:
+                        dt = datetime.strptime(match.group(), format_str)
+                        return dt.strftime("%Y-%m-%d %H:%M:%S")
+                    except:
+                        continue
+
+            return date_str.strip() if date_str else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        except Exception as e:
+            return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+      
     
-    def _search_news(self, keyword: str, limit: int, 
-                     start_date: Optional[str] = None, 
-                     end_date: Optional[str] = None,
-                     seen_urls: Set[str] = None) -> List[NewsItem]:
-        """搜尋新聞 - 統一標準版本"""
-        if seen_urls is None:
-            seen_urls = set()
+    
+    def _search_news(self, stock_name: str, limit: int) -> List[Dict[str, Any]]:
+        """搜索新聞
+        
+        Args:
+            stock_name: 股票名稱
+            limit: 最大返回數量
             
+        Returns:
+            List[Dict[str, Any]]: 新聞列表，每則新聞包含標題、內容、URL和日期
+            
+        注意：
+            - 最多嘗試處理30篇新聞
+            - 最多返回5篇成功爬取的新聞
+        """
+        search_url = f"{self.base_url}/search?p={urllib.parse.quote(stock_name)}&fr=news"
         news_list = []
+        max_attempts = 30  
+        max_success = 5    
+        attempt_count = 0  
         
         try:
-            # 構建搜尋 URL
-            encoded_keyword = urllib.parse.quote(keyword)
-            search_url = f"{self.base_url}/search?p={encoded_keyword}"
-            
-            print(f"   搜尋 URL: {search_url}")
-            
-            # 使用統一的請求方法
-            response = CrawlerUtils.safe_request(self.session, search_url)
-            if not response:
-                return news_list
+            response = self.session.get(search_url, timeout=15, headers={
+                **self.session.headers,
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+                'Accept-Language': 'zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7',
+                'Referer': 'https://tw.news.yahoo.com/'
+            })
+            response.raise_for_status()
+            response.encoding = 'utf-8'
             
             soup = BeautifulSoup(response.text, 'html.parser')
             
-            # 解析新聞列表 - 修復選擇器
-            news_items = soup.find_all('li', class_='StreamMegaItem') or \
-                        soup.find_all('div', class_='news-item') or \
-                        soup.find_all('div', class_='item') or \
-                        soup.find_all('article')
+           
+            articles = []
+            selectors = [
+                'div.StreamMegaItem', 
+                'div.NewsArticle',   
+                'li.js-stream-content',
+                'div[data-test-locator="mega"]'
+            ]
             
-            # 添加調試信息
-            print(f"   找到新聞項目: {len(news_items)} 個")
+            for selector in selectors:
+                articles = soup.select(selector)
+                if articles:
+                    print(f"🔍 [Yahoo] 找到 {len(articles)} 個新聞連結")
+                    break
             
-            for item in news_items[:limit * 2]:  # 多取一些以備過濾
+            if not articles:
+                print(f"🟡 [Yahoo] 未找到新聞條目，可能是頁面結構已更改")
+                return []
+            
+            # 限制最多處理30篇
+            for article in articles[:max_attempts]:
+                attempt_count += 1
+                if len(news_list) >= max_success:
+                    break
+                    
+                if attempt_count > max_attempts:
+                    break
                 try:
-                    news_item = self._parse_news_item(item, keyword, start_date, end_date, seen_urls)
-                    if news_item and len(news_list) < limit:
-                        news_list.append(news_item)
-                        seen_urls.add(news_item.url)
+                    # 嘗試獲取標題和鏈接
+                    title_elem = article.select_one('h3 a')
+                    if not title_elem:
+                        title_elem = article.select_one('a[data-test-locator="headline"]')
+                    
+                    if not title_elem:
+                        continue
+                        
+                    title = title_elem.get_text(strip=True)
+                    url = title_elem.get('href')
+                    
+                    if not url:
+                        continue
+                        
+                    if not url.startswith('http'):
+                        url = urllib.parse.urljoin(self.base_url, url)
+                    
+                    if url in self.seen_urls:
+                        continue
+                    
+                    # 獲取日期
+                    date_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    date_elem = article.select_one('time')
+                    if date_elem and date_elem.get('datetime'):
+                        date_str = date_elem['datetime']
+                    else:
+                        date_elem = article.select_one('div.source, span[data-test-locator="timestamp"]')
+                        if date_elem:
+                            date_str = date_elem.get_text(strip=True)
+                    
+                    date_str = self.standardize_date(date_str)
+                    
+                    print(f"🟡 [Yahoo] 爬取第 {attempt_count} 篇: {title}")
+
+                    # 獲取內容
+                    content = self._get_news_content(url)
+                    
+                    if not content:
+                        print(f"🔴 [Yahoo] 獲取內容錯誤: 無法獲取內容")
+                        continue
+                        
+                    if not self.is_relevant(content, stock_name):
+                        print(f"🔴 [Yahoo] 內容無效、過短或不相關")
+                        continue
+                        
+                    news_list.append({
+                        'title': title,
+                        'text': content,
+                        'url': url,
+                        'date': date_str
+                    })
+                    
+                    self.seen_urls.add(url)
+                    print(f"🟢 [Yahoo] 成功獲取 ({len(news_list)}/{max_success})")
+                    
+                    time.sleep(1)
+                    
+                    
+                    if len(news_list) >= max_success:
+                        break
+                        
+                except Exception as e:
+                    print(f"🔴 [Yahoo] 處理新聞條目時出錯: {str(e)}")
+                
+                    continue
+                                        
+        except Exception as e:
+            print(f"[Yahoo] 搜索新聞時出錯: {str(e)}")
+            import traceback
+            print(traceback.format_exc())
+            
+        return news_list
+    
+    def _get_news_content(self, url: str) -> Optional[str]:
+        try:
+            response = self.session.get(
+                url, 
+                timeout=15,
+                headers={
+                    **self.session.headers,
+                    'Referer': 'https://tw.news.yahoo.com/',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+                    'Accept-Language': 'zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7'
+                },
+                allow_redirects=True
+            )
+            response.raise_for_status()
+            response.encoding = 'utf-8'
+            
+            soup = BeautifulSoup(response.text, 'html.parser')
+            
+            for tag in soup.find_all(['script', 'style', 'nav', 'header', 'footer', 'aside', 'iframe', 'img', 'button', 'form']):
+                tag.decompose()
+            
+            content_selectors = [
+                'div.caas-body',  # Yahoo 新聞的主要內容區域
+                'article',
+                'div.article-content',
+                'div.content',
+                'div.article-body',
+                'div.entry-content',
+                'div[class*="content"]',
+                'div[class*="article"]',
+                'div[class*="body"]',
+                'div[role="article"]',
+                'div[itemprop="articleBody"]'
+            ]
+            
+            content = ""
+            for selector in content_selectors:
+                try:
+                    element = soup.select_one(selector)
+                    if element:
+                        for unwanted in element.select('.advertisement, .ad, .social-share, .related-news'):
+                            unwanted.decompose()
+                        
+                        text = element.get_text(separator="\n", strip=True)
+                        if len(text) > len(content):
+                            content = text
+                            if len(content) >= 200:  
+                                break
                 except Exception as e:
                     continue
             
-        except Exception as e:
-            print(f"⚠️ 搜尋新聞失敗: {e}")
-        
-        return news_list
-    
-    def _parse_news_item(self, item, keyword: str, 
-                         start_date: Optional[str] = None, 
-                         end_date: Optional[str] = None,
-                         seen_urls: Set[str] = None) -> Optional[NewsItem]:
-        """解析新聞項目 - 統一標準版本"""
-        if seen_urls is None:
-            seen_urls = set()
+            if not content or len(content) < 200:
+                paragraphs = []
+                for p in soup.find_all('p'):
+                    text = p.get_text(strip=True)
+                    if len(text) > 200: 
+                        content = text
             
-        try:
-            # 嘗試多種可能的標籤結構
-            title_elem = item.find('h3') or item.find('h2') or item.find('h1') or \
-                        item.find('a', class_='title') or item.find('a')
-            
-            if not title_elem:
-                return None
-            
-            title = title_elem.get_text(strip=True)
-            if not title or len(title) < 5:
-                return None
-            
-            # 獲取連結
-            link_elem = item.find('a')
-            if not link_elem:
-                return None
-            
-            url = link_elem.get('href')
-            if url and not url.startswith('http'):
-                url = self.base_url + url
-            
-            # 檢查是否已存在
-            if url in seen_urls:
-                return None
-            
-            # 獲取日期
-            date_elem = item.find('time') or item.find('span', class_='date') or \
-                        item.find('div', class_='date')
-            date_str = date_elem.get_text(strip=True) if date_elem else ""
-            parsed_date = CrawlerUtils.standardize_date(date_str)
-            
-            # 檢查日期範圍
-            if not self._within_date_range(parsed_date, start_date, end_date):
-                return None
-            
-            # 獲取摘要
-            summary_elem = item.find('p', class_='summary') or item.find('div', class_='summary') or \
-                          item.find('p') or item.find('div', class_='content')
-            summary = summary_elem.get_text(strip=True) if summary_elem else ""
-            
-            # 如果沒有摘要，嘗試從標題生成
-            if not summary:
-                summary = f"{title} - 相關財經新聞"
-            
-            # 檢查相關性 - 使用統一的相關性檢查
-            if not CrawlerUtils.is_relevant_news(title, summary, keyword):
-                return None
-            
-            # 顯示新聞連結
-            print(f"🔗 Yahoo 新聞連結: {url}")
-            
-            # 檢查內容長度 - 統一標準200字
-            if len(summary) < 200:
-                # 嘗試提取完整內容
-                full_content = self._extract_full_content(url)
-                if full_content and len(full_content) >= 200:
-                    summary = full_content
-                elif len(summary) < 200:
-                    return None
-            
-            return NewsItem(
-                title=title,
-                text=summary,
-                url=url,
-                date=parsed_date,
-                source="Yahoo"
-            )
-            
-        except Exception as e:
-            return None
-    
-    def _extract_full_content(self, url: str) -> Optional[str]:
-        """提取完整新聞內容 - 統一標準版本"""
-        try:
-            response = CrawlerUtils.safe_request(self.session, url)
-            if not response:
-                return None
+            if content:
+                content = re.sub(r'\s+', ' ', content)
                 
-            soup = BeautifulSoup(response.text, "html.parser")
-            
-            # 使用統一的內容提取方法
-            content = CrawlerUtils.extract_article_content(soup, min_length=200)
-            return content
+                footer_phrases = [
+                    '更多相關新聞', '相關新聞', '延伸閱讀', '看更多',
+                    '更多新聞', '熱門新聞', '你可能還想看', '相關報導',
+                    '※ 歡迎投稿', '【更多新聞】', '【相關新聞】',
+                    '更多財經相關新聞', '更多財經', '下載APP', '立即下載',
+                    '【更多新聞】', '【相關新聞】', '【相關報導】',
+                    '【更多財經】', '【財經快訊】', '【財經頭條】',
+                    '【即時新聞】', '【最新消息】', '【熱門新聞】',
+                    '【焦點新聞】', '【財經焦點】', '【財經要聞】',
+                    '【財經快報】', '【財經即時】', '【財經即時報】',
+                    '【財經即時新聞】', '【財經即時快報】'
+                ]
+                
+                for phrase in footer_phrases:
+                    if phrase in content:
+                        content = content.split(phrase)[0].strip()
+                
+                if len(content) > 2000:
+                    content = content[:2000] + "..."
+                
+                return content
+
+            else:
+                print(f"🔴 [Yahoo] 內容無效、過短或不相關")
+                return None
             
         except Exception as e:
-            print(f"❌ 提取新聞內容失敗 {url}: {e}")
-            return None
+            print(f"🔴 [Yahoo] 獲取內容錯誤: {str(e)}")
+            return ""
+    
+    def _is_relevant_news(self, title: str, text: str, stock_name: str) -> bool:
+        """檢查新聞相關性 (實現 BaseCrawler 抽象方法)
+        
+        Args:
+            title: 新聞標題
+            text: 新聞內容
+            stock_name: 股票名稱
+            
+        Returns:
+            bool: 如果新聞相關則返回 True，否則返回 False
+        """
+        if not title or not text:
+            return False
+        
+        return self.is_relevant(f"{title} {text}", stock_name)
+        
+    def _extract_content(self, url: str) -> str:
+        """提取新聞內容 (實現 BaseCrawler 抽象方法)"""
+        return self._get_news_content(url, "")
     
     def _within_date_range(self, date_str: str, start_date: Optional[str], end_date: Optional[str]) -> bool:
-        """檢查日期是否在範圍內"""
+        """檢查日期是否在指定範圍內"""
+        print(f"📅 [Yahoo] 日期範圍: {start_date} 至 {end_date if end_date else '現在'}")
+        if start_date is None and end_date is None:
+            return True
+            
         try:
-            if not (start_date or end_date):
-                return True
-                
             news_date = datetime.strptime(date_str, "%Y-%m-%d %H:%M:%S")
             
             if start_date:
@@ -257,39 +412,7 @@ class YahooCrawler(BaseCrawler):
                     
             return True
         except Exception:
-            return True
-    
-    def _remove_duplicates(self, news_list: List[NewsItem]) -> List[NewsItem]:
-        """去除重複新聞 - 統一標準版本"""
-        seen_urls: Set[str] = set()
-        seen_titles: Set[str] = set()
-        unique_news = []
-        
-        for news in news_list:
-            # URL去重
-            if news.url in seen_urls:
-                continue
-                
-            # 標題去重
-            title_key = re.sub(r'[^\w\s]', '', news.title.lower()).strip()
-            if title_key in seen_titles:
-                continue
-            
-            seen_urls.add(news.url)
-            seen_titles.add(title_key)
-            unique_news.append(news)
-        
-        return unique_news
-    
-    def _is_relevant_news(self, news: NewsItem, stock_name: str, 
-                          min_length: int, max_length: int) -> bool:
-        """實現 BaseCrawler 的抽象方法 - 使用統一的相關性檢查"""
-        if not news or not news.title:
             return False
-        
-        # 使用統一的相關性檢查
-        return CrawlerUtils.is_relevant_news(news.title, news.text or '', stock_name)
     
-    def _extract_content(self, url: str) -> Optional[str]:
-        """提取新聞內容 - 保持與 BaseCrawler 的兼容性"""
-        return self._extract_full_content(url)
+
+

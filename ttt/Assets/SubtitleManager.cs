@@ -15,8 +15,7 @@ public class SubtitleManager : MonoBehaviour
     private List<string> sentences = new List<string>();
     private int currentIndex = 0;
     private RectTransform backgroundRect;
-
-    private LogoManager logoManager;
+    private string fullScriptContent = "";
 
     void Awake()
     {
@@ -35,10 +34,6 @@ public class SubtitleManager : MonoBehaviour
 
     void Start()
     {
-        logoManager = FindObjectOfType<LogoManager>();
-        if (logoManager == null)
-            Debug.LogWarning("⚠️ 找不到 LogoManager，Logo 不會顯示。");
-
         LoadScript();
         StartSubtitles();
 
@@ -103,6 +98,7 @@ public class SubtitleManager : MonoBehaviour
         }
 
         string content = File.ReadAllText(scriptFilePath);
+        fullScriptContent = content;
         if (content.Contains("以上就是今日關於"))
         {
             MarqueeManager mm = FindObjectOfType<MarqueeManager>();
@@ -175,13 +171,7 @@ public class SubtitleManager : MonoBehaviour
             ArrowManager am = FindObjectOfType<ArrowManager>();
             if (am != null)
             {
-                am.CheckKeywordAndShowArrow(sentence);
-            }
-
-            // 每句字幕時呼叫LogoManager顯示對應logo
-            if (logoManager != null && sentence != "<EMPTY_LINE>")
-            {
-                logoManager.CheckKeywordAndShowLogo(sentence);
+                am.CheckKeywordAndShowArrow(sentence, fullScriptContent);
             }
 
             if (sentence == "<EMPTY_LINE>")

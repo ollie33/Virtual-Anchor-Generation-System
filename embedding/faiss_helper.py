@@ -96,7 +96,7 @@ class FAISSIndex:
         if self.index_type == "IVF":
             # 檢查向量數量是否足夠訓練 IVF 索引
             nlist = self.index.nlist  # 獲取聚類數量
-            if len(vectors) < nlist:
+            if len(vectors) < nlist * 39:
                 print(f"⚠️ 向量數量 ({len(vectors)}) 少於聚類數量 ({nlist})，切換到 Flat 索引")
                 # 重新創建 Flat 索引
                 self.index_type = "Flat"
