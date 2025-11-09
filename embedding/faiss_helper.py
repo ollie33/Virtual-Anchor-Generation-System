@@ -22,50 +22,35 @@ except ImportError:
 class FAISSIndex:
     """FAISS 向量索引管理器"""
     
-    def __init__(self, dimension: int = 768, index_type: str = "IVF"):
+    def __init__(self, dimension: int = 1024, index_type: str = "Flat", create_index: bool = True):
         """
         初始化 FAISS 索引
         
         Args:
-            dimension: 向量維度，默認 768 (multilingual-e5-base)
-            index_type: 索引類型 ("IVF" 或 "Flat")
+            dimension: 向量維度，默認 1024 (BAAI/bge-m3)
+            index_type: 索引類型（強制使用 "Flat"）
+            create_index: 是否立即創建索引（默認 True，載入時設為 False）
         """
         if not FAISS_AVAILABLE:
             raise ImportError("FAISS 未安裝，請先安裝：pip install faiss-cpu 或 pip install faiss-gpu")
         
         self.dimension = dimension
-        self.index_type = index_type
+        self.index_type = "Flat"  # 強制使用 Flat 索引
         self.index = None
         self.metadata = []
         self.chunk_ids = []
         
-        self._create_index()
+        if create_index:
+            self._create_index()
     
     def _create_index(self):
-        """創建 FAISS 索引"""
-        print(f"🔍 正在創建 {self.index_type} 類型的 FAISS 索引，維度: {self.dimension}")
+        """創建 FAISS 索引（強制使用 Flat 索引）"""
+        print(f"🔍 正在創建 Flat 類型的 FAISS 索引，維度: {self.dimension}")
         
-        if self.index_type == "IVF":
-            # IVF (Inverted File Index) - 適合大規模數據
-            nlist = min(100, max(1, self.dimension // 10))  # 聚類數量
-            # 暫時創建 IVF 索引，在 add_vectors 時會根據實際向量數量決定是否切換
-            quantizer = faiss.IndexFlatIP(self.dimension)
-            self.index = faiss.IndexIVFFlat(quantizer, self.dimension, nlist, faiss.METRIC_INNER_PRODUCT)
-            
-        elif self.index_type == "HNSW":
-            # HNSW (Hierarchical Navigable Small World) - 高精度，適合小到中等規模
-            self.index = faiss.IndexHNSWFlat(self.dimension, 32)  # 32 是每個節點的鄰居數
-            self.index.hnsw.efConstruction = 200  # 構建時的搜索深度
-            self.index.hnsw.efSearch = 100  # 搜索時的深度
-            
-        elif self.index_type == "Flat":
-            # Flat - 暴力搜索，最準確但最慢
-            self.index = faiss.IndexFlatIP(self.dimension)
-            
-        else:
-            raise ValueError(f"不支持的索引類型: {self.index_type}")
+        # 強制使用 Flat 索引
+        self.index = faiss.IndexFlatIP(self.dimension)
         
-        print(f"✅ {self.index_type} 索引創建完成")
+        print(f"✅ Flat 索引創建完成")
     
     def add_vectors(self, vectors: np.ndarray, metadata: List[Dict], chunk_ids: List[int]):
         """
@@ -85,30 +70,11 @@ class FAISSIndex:
         if vectors.shape[1] != self.dimension:
             raise ValueError(f"向量維度不匹配：期望 {self.dimension}，實際 {vectors.shape[1]}")
         
-        # 設置預期向量數量，用於索引類型選擇
-        self.expected_vectors = len(vectors)
-        
         # 正規化向量（對於內積相似度）
-        if self.index_type in ["IVF", "Flat"]:
-            vectors = self._normalize_vectors(vectors)
+        vectors = self._normalize_vectors(vectors)
         
-        # 添加向量到索引
-        if self.index_type == "IVF":
-            # 檢查向量數量是否足夠訓練 IVF 索引
-            nlist = self.index.nlist  # 獲取聚類數量
-            if len(vectors) < nlist * 39:
-                print(f"⚠️ 向量數量 ({len(vectors)}) 少於聚類數量 ({nlist})，切換到 Flat 索引")
-                # 重新創建 Flat 索引
-                self.index_type = "Flat"
-                self.index = faiss.IndexFlatIP(self.dimension)
-                self.index.add(vectors)
-            else:
-                if not self.index.is_trained:
-                    print("🔍 正在訓練 IVF 索引...")
-                    self.index.train(vectors)
-                self.index.add(vectors)
-        else:
-            self.index.add(vectors)
+        # 添加向量到索引（Flat 索引直接添加）
+        self.index.add(vectors)
         
         # 保存元數據和塊ID
         self.metadata.extend(metadata)
@@ -141,8 +107,7 @@ class FAISSIndex:
             raise RuntimeError("索引未初始化")
         
         # 正規化查詢向量
-        if self.index_type in ["IVF", "Flat"]:
-            query_vector = self._normalize_vectors(query_vector.reshape(1, -1))
+        query_vector = self._normalize_vectors(query_vector.reshape(1, -1))
         
         # 執行搜索
         start_time = time.time()
@@ -237,16 +202,7 @@ class FAISSIndex:
             "is_trained": self.index.is_trained if hasattr(self.index, 'is_trained') else True
         }
         
-        # 添加特定索引類型的統計
-        if self.index_type == "IVF":
-            stats["nlist"] = self.index.nlist
-            stats["nprobe"] = self.index.nprobe if hasattr(self.index, 'nprobe') else 1
-        
-        elif self.index_type == "HNSW":
-            stats["max_level"] = self.index.hnsw.max_level
-            stats["ef_construction"] = self.index.hnsw.efConstruction
-            stats["ef_search"] = self.index.hnsw.efSearch
-        
+        # Flat 索引不需要額外的統計信息
         return stats
 
 class SimpleVectorIndex:
@@ -334,13 +290,14 @@ class SimpleVectorIndex:
 class VectorDatabase:
     """向量資料庫管理器"""
     
-    def __init__(self, dimension: int, index_type: str = "IVF"):
+    def __init__(self, dimension: int, index_type: str = "Flat", create_index: bool = True):
         """
         初始化向量資料庫
         
         Args:
             dimension: 向量維度
-            index_type: 索引類型
+            index_type: 索引類型（默認使用 "Flat"）
+            create_index: 是否立即創建索引（默認 True，載入時設為 False）
         """
         self.dimension = dimension
         self.index_type = index_type
@@ -348,13 +305,15 @@ class VectorDatabase:
         # 根據可用性選擇索引類型
         if FAISS_AVAILABLE:
             try:
-                self.index = FAISSIndex(dimension, index_type)
-                print(f"✅ 使用 FAISS {index_type} 索引")
+                self.index = FAISSIndex(dimension, index_type, create_index=create_index)
+                if create_index:
+                    print(f"✅ 使用 FAISS {index_type} 索引")
             except Exception as e:
                 print(f"⚠️ FAISS 索引創建失敗: {e}，回退到簡單索引")
                 self.index = SimpleVectorIndex(dimension)
         else:
-            print("⚠️ FAISS 不可用，使用簡單向量索引")
+            if create_index:
+                print("⚠️ FAISS 不可用，使用簡單向量索引")
             self.index = SimpleVectorIndex(dimension)
     
     def build_index(self, vectors: np.ndarray, metadata: List[Dict], chunk_ids: List[int]):

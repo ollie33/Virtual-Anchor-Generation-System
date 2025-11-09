@@ -60,11 +60,11 @@ class VirtualAnchorSystem:
         """載入默認配置"""
         return {
             "output_dir": "output",
-            # 使用 intfloat/multilingual-e5-base (768維) - 多語言模型，中文財經新聞表現穩定
-            "embedding_model": "intfloat/multilingual-e5-base",
+            # 使用 BAAI/bge-m3 (1024維) - 多語言模型，中文財經新聞表現穩定
+            "embedding_model": "BAAI/bge-m3",
             "chunk_size": 256,
             "chunk_overlap": 48,
-            "vector_db_type": "IVF",
+            "vector_db_type": "Flat",
             "news_limit": 15,
             "chart_output_dir": "charts",
             "script_output_dir": "scripts",
@@ -256,9 +256,9 @@ class VirtualAnchorSystem:
             else:
                 result["technical_analysis"] = {"error": "未提供股票代號"}
             
-            # 8. RAG 檢索（與簡化模型一致的 embedding_model 已在默認配置調整）
+            # 8. RAG 檢索
             print("\n🔍 步驟 8: RAG 檢索...")
-            rag_manager = RAGQueryManager(str(vector_db_path), self.config["embedding_model"])
+            rag_manager = RAGQueryManager(str(vector_db_path), self.embedding_manager)
             
             if "technical_analysis" in result and "error" not in result["technical_analysis"]:
                 retrieval_result = rag_manager.query_with_technical_analysis(

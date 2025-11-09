@@ -67,8 +67,8 @@ def main():
             except ValueError:
                 print("❌ 結束日期格式錯誤，使用預設值")
                 end_date = None
-
-    result = system.run_unity_pipeline(stock_name, stock_symbol)
+    
+        result = system.run_unity_pipeline(stock_name, stock_symbol)
     
     # 顯示結果摘要
     print("\n" + "=" * 60)

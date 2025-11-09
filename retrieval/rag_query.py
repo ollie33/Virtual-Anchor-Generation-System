@@ -6,46 +6,69 @@ RAG 檢索模組
 """
 
 import numpy as np
+import json
+from pathlib import Path
 from typing import List, Dict, Any, Optional
 from embedding import EmbeddingManager
 from embedding.faiss_helper import VectorDatabase
+import re     
+import jieba  
 
 class RAGRetriever:
     """RAG 檢索器"""
     
-    def __init__(self, vector_db_path: str, embedder_type: str = "sentence_transformer"):
+    def __init__(self, vector_db_path: str, embedding_manager: EmbeddingManager):
         """
         初始化 RAG 檢索器
         
         Args:
             vector_db_path: 向量資料庫路徑
-            embedder_type: 嵌入器類型
+            embedding_manager: 已初始化的 EmbeddingManager 實例
         """
         self.vector_db_path = vector_db_path
-        self.embedder_type = embedder_type
         
-        # 初始化嵌入管理器
-        self.embedding_manager = EmbeddingManager(embedder_type)
+        # 直接使用傳入的 embedding_manager 實例（避免重複初始化）
+        self.embedding_manager = embedding_manager
         
         # 載入向量資料庫
         self.vector_db = None
         self._load_vector_database()
     
     def _load_vector_database(self):
-        """載入向量資料庫"""
+        """載入已保存的向量資料庫檔案"""
         try:
-            # 載入嵌入結果
-            embeddings, chunk_ids, metadata = self.embedding_manager.load_embeddings(self.vector_db_path)
+            # 1. 獲取嵌入維度（用於初始化空的 DB 物件）
+            #    優先使用 dimension 屬性，如果沒有則使用 get_embedding_dim()
+            if hasattr(self.embedding_manager.embedder, 'dimension'):
+                embed_dim = self.embedding_manager.embedder.dimension
+            else:
+                embed_dim = self.embedding_manager.embedder.get_embedding_dim()
             
-            # 創建向量資料庫
-            embedding_dim = embeddings.shape[1]
-            self.vector_db = VectorDatabase(embedding_dim)
-            self.vector_db.build_index(embeddings, metadata, chunk_ids)
+            # 2. 建立一個空的 VectorDatabase 實例（不創建索引，直接載入）
+            self.vector_db = VectorDatabase(dimension=embed_dim, index_type="Flat", create_index=False)
             
-            print(f"✅ 向量資料庫載入成功，包含 {len(chunk_ids)} 個文本塊")
+            # 3. 呼叫 VectorDatabase 的 load_database 方法
+            #    這會觸發 FAISSIndex.load_index 載入 faiss_index.bin
+            self.vector_db.load_database(self.vector_db_path)
+            
+            # 4. 手動載入 metadata 和 chunk_ids
+            #    (因為 load_database 只載入了索引本身)
+            metadata_path = Path(self.vector_db_path) / "metadata.json"
+            chunk_ids_path = Path(self.vector_db_path) / "chunk_ids.json"
+            
+            with open(metadata_path, 'r', encoding='utf-8') as f:
+                metadata = json.load(f)
+            with open(chunk_ids_path, 'r', encoding='utf-8') as f:
+                chunk_ids = json.load(f)
+            
+            # 5. 將 metadata 和 ids 設置回 vector_db 內的 index 物件
+            self.vector_db.index.metadata = metadata
+            self.vector_db.index.chunk_ids = chunk_ids
+            
+            print(f"✅ 向量資料庫從檔案載入成功，包含 {len(chunk_ids)} 個文本塊")
             
         except Exception as e:
-            print(f"❌ 載入向量資料庫失敗: {e}")
+            print(f"❌ 載入向量資料庫檔案失敗: {e}")
             self.vector_db = None
     
     def retrieve(self, query: str, top_k: int = 5, 
@@ -91,15 +114,15 @@ class RAGRetriever:
         帶上下文的檢索
         
         Args:
-            query: 查詢文本
-            stock_name: 股票名稱
+            query: 查詢文本（已包含 stock_name，由 RAGQueryManager 構建）
+            stock_name: 股票名稱（用於結果元數據）
             top_k: 返回前k個結果
             
         Returns:
             Dict: 檢索結果和上下文
         """
-        # 構建增強查詢
-        enhanced_query = f"{stock_name} {query}"
+        # 直接使用傳入的 query（RAGQueryManager 已經精心構建，包含 stock_name）
+        enhanced_query = query
         
         # 執行檢索
         results = self.retrieve(enhanced_query, top_k)
@@ -113,7 +136,7 @@ class RAGRetriever:
             "total_results": len(results),
             "retrieval_metadata": {
                 "vector_db_path": self.vector_db_path,
-                "embedder_type": self.embedder_type
+                "embedder_type": self.embedding_manager.embedder_type
             }
         }
         
@@ -139,126 +162,126 @@ class RAGRetriever:
         
         stats = self.vector_db.get_stats()
         stats["vector_db_path"] = self.vector_db_path
-        stats["embedder_type"] = self.embedder_type
+        stats["embedder_type"] = self.embedding_manager.embedder_type
         
         return stats
 
 class QueryBuilder:
-    """查詢構建器"""
+    """【優化版】查詢構建器，專注於將技術分析翻譯為消息面查詢"""
     
     def __init__(self):
         """初始化查詢構建器"""
-        self.query_templates = {
-            "technical_analysis": [
-                "{stock_name} 技術分析",
-                "{stock_name} 技術指標分析",
-                "{stock_name} 股價走勢分析",
-                "{stock_name} 技術面分析"
-            ],
-            "news_analysis": [
-                "{stock_name} 新聞分析",
-                "{stock_name} 市場消息",
-                "{stock_name} 財經新聞",
-                "{stock_name} 產業動態"
-            ],
-            "fundamental_analysis": [
-                "{stock_name} 基本面分析",
-                "{stock_name} 財報分析",
-                "{stock_name} 營收獲利",
-                "{stock_name} 產業前景"
-            ],
-            "comprehensive": [
-                "{stock_name} 綜合分析",
-                "{stock_name} 投資分析",
-                "{stock_name} 市場分析",
-                "{stock_name} 股票分析"
-            ]
+        
+        # 1. 【基礎的消息面關鍵詞】
+        #    (加入了您清單中的詞)
+        self.base_news_keywords = (
+            "營收 財報 獲利 訂單 供應鏈 客戶 法說會 外資 投信 展望 "
+            "市場 關稅 法人 經理人 龍頭 MSCI 台股權重 布局 分析 產能 投資人"
+        )
+        
+        # 2. 【將「技術趨勢」翻譯為「消息面關鍵詞」的字典】
+        #    (加入了 "長線", "短線", "趨勢" 的翻譯)
+        self.trend_to_news_keywords = {
+            "多頭": "利多 成長 展望 買超 營收 獲利 訂單 法說會",
+            "上升": "利多 成長 展望 買超 營收 獲利 訂單 法說會",
+            "空頭": "利空 衰退 庫存 賣超 營收 下滑 財報 預警",
+            "下降": "利空 衰退 庫存 賣超 營收 下滑 財報 預警",
+            "突破": "利多 突破 成長 訂單 新高 目標價",
+            "跌破": "利空 跌破 衰退 支撐 庫存 財測",
+            "超買": "過熱 修正 乖離 股價 高點 警示",
+            "超賣": "超跌 反彈 價值 股價 低點 便宜",
+            "長線": "價值 布局 基本面 長期",
+            "短線": "題材 籌碼 動能 消息 短期",
+            "趨勢": "展望 前景 預期 發展",
+            "盤整": "觀望 橫盤 區間 財報前"
         }
-    
+        
+        # 3. 【用於 _extract_key_terms 的趨勢關鍵詞集合】
+        #    (加入了 "長線", "短線", "趨勢")
+        self.trend_keywords_set = {
+            '上升', '下降', '多頭', '空頭', '突破', '跌破', 
+            '超買', '超賣', '盤整', 
+            '長線', '短線', '趨勢'
+        }
+        
+        # 4. 【確保 jieba 字典已載入】
+        #    (這假設 jieba 已被 NewsFilter 初始化，或在這裡初始化)
+        try:
+            for word in self.trend_keywords_set:
+                jieba.add_word(word)
+        except Exception as e:
+            # 即使 jieba 未安裝或失敗，re.search 仍然可以運作
+            print(f"⚠️ QueryBuilder: Jieba add_word 失敗 (不影響 re.search): {e}")
+
     def build_query(self, stock_name: str, query_type: str = "comprehensive", 
                    custom_query: str = "") -> str:
         """
-        構建查詢
-        
-        Args:
-            stock_name: 股票名稱
-            query_type: 查詢類型
-            custom_query: 自定義查詢
-            
-        Returns:
-            str: 構建好的查詢
+        【修改版】構建查詢 (劇本 B：無技術分析)
+        永遠使用以「消息面」為主的基礎查詢
         """
         if custom_query:
-            # 如果有自定義查詢，直接使用
             return f"{stock_name} {custom_query}"
         
-        # 使用模板構建查詢
-        if query_type in self.query_templates:
-            import random
-            template = random.choice(self.query_templates[query_type])
-            return template.format(stock_name=stock_name)
-        else:
-            # 默認查詢
-            return f"{stock_name} 分析"
+        # 不再使用隨機模板，永遠返回消息面基礎查詢
+        return f"{stock_name} {self.base_news_keywords}"
     
+    def _extract_key_terms(self, text: str) -> str:
+        """
+        【修改版】提取「趨勢」關鍵詞（修正 'in' Bug）
+        """
+        found_terms = set()
+        
+        # 使用 re.search 和 \b (詞邊界) 來避免子字串錯誤
+        for keyword in self.trend_keywords_set:
+            try:
+                # re.IGNORECASE 忽略大小寫，雖然中文影響不大，但是個好習慣
+                if re.search(r'\b' + re.escape(keyword) + r'\b', text, re.IGNORECASE):
+                    found_terms.add(keyword)
+            except Exception:
+                pass # 忽略 re 錯誤
+        
+        return " ".join(list(found_terms)[:3])  # 最多取3個
+
     def build_enhanced_query(self, stock_name: str, technical_analysis: str = "",
                            query_type: str = "comprehensive") -> str:
         """
-        構建增強查詢
-        
-        Args:
-            stock_name: 股票名稱
-            technical_analysis: 技術分析內容
-            query_type: 查詢類型
-            
-        Returns:
-            str: 增強查詢
+        【修改版】構建增強查詢 (劇本 A：有技術分析)
+        使用「翻譯字典」將技術趨勢轉化為消息面關鍵詞
         """
-        base_query = self.build_query(stock_name, query_type)
         
-        if technical_analysis:
-            # 提取技術分析中的關鍵信息
-            key_terms = self._extract_key_terms(technical_analysis)
-            if key_terms:
-                enhanced_query = f"{base_query} {key_terms}"
-            else:
-                enhanced_query = f"{base_query} {technical_analysis[:100]}"
-        else:
-            enhanced_query = base_query
+        # 1. 提取趨勢關鍵詞 (例如 "多頭 突破")
+        #    使用已修正的 _extract_key_terms
+        key_trends = self._extract_key_terms(technical_analysis)
+        
+        # 2. 構建「消息面」查詢
+        final_query_parts = [stock_name]
+        
+        # 3. 加入基礎新聞關鍵詞
+        final_query_parts.append(self.base_news_keywords)
+        
+        # 4. 加入從趨勢「翻譯」過來的關鍵詞
+        if key_trends:
+            for trend in key_trends.split(): # 遍歷 "多頭", "突破"
+                if trend in self.trend_to_news_keywords:
+                    final_query_parts.append(self.trend_to_news_keywords[trend])
+                    
+        # 5. 組合
+        enhanced_query = " ".join(final_query_parts)
         
         return enhanced_query
-    
-    def _extract_key_terms(self, text: str) -> str:
-        """提取關鍵詞"""
-        # 簡單的關鍵詞提取
-        key_terms = []
-        
-        # 技術指標關鍵詞
-        technical_keywords = ['MA5', 'MA20', 'MACD', 'RSI', '布林通道', '黃金交叉', '死亡交叉']
-        for keyword in technical_keywords:
-            if keyword in text:
-                key_terms.append(keyword)
-        
-        # 趨勢關鍵詞
-        trend_keywords = ['上升', '下降', '多頭', '空頭', '突破', '跌破', '超買', '超賣']
-        for keyword in trend_keywords:
-            if keyword in text:
-                key_terms.append(keyword)
-        
-        return " ".join(key_terms[:3])  # 最多取3個關鍵詞
 
 class RAGQueryManager:
     """RAG 查詢管理器"""
     
-    def __init__(self, vector_db_path: str, embedder_type: str = "sentence_transformer"):
+    def __init__(self, vector_db_path: str, embedding_manager: EmbeddingManager):
         """
         初始化 RAG 查詢管理器
         
         Args:
             vector_db_path: 向量資料庫路徑
-            embedder_type: 嵌入器類型
+            embedding_manager: 已初始化的 EmbeddingManager 實例
         """
-        self.retriever = RAGRetriever(vector_db_path, embedder_type)
+        self.retriever = RAGRetriever(vector_db_path, embedding_manager)
         self.query_builder = QueryBuilder()
     
     def query(self, stock_name: str, query_type: str = "comprehensive", 

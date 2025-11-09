@@ -173,10 +173,15 @@ class SmartChunker(TextChunker):
                             ))
                             chunk_id += 1
                         
-                        # 開始新塊
-                        current_chunk = sentence
+                        # 【新增 Overlap 邏輯】
+                        if self.chunk_overlap > 0:
+                            # 從上一個塊的末尾取重疊部分
+                            overlap_text = current_chunk.strip()[-self.chunk_overlap:]
+                            current_chunk = overlap_text + " " + sentence
+                        else:
+                            current_chunk = sentence
                     else:
-                        current_chunk += sentence
+                        current_chunk += (" " + sentence)  # 句子間加空格
             else:
                 # 檢查是否可以添加到當前塊
                 if len(current_chunk) + len(paragraph) > self.chunk_size:
@@ -186,10 +191,16 @@ class SmartChunker(TextChunker):
                         ))
                         chunk_id += 1
                     
-                    current_chunk = paragraph
+                    # 【新增 Overlap 邏輯】
+                    if self.chunk_overlap > 0:
+                        # 從上一個塊的末尾取重疊部分
+                        overlap_text = current_chunk.strip()[-self.chunk_overlap:]
+                        current_chunk = overlap_text + "\n\n" + paragraph
+                    else:
+                        current_chunk = paragraph
                 else:
-                    current_chunk += paragraph
-        
+                    current_chunk += ("\n\n" + paragraph)  # 段落間保留換行
+                    
         # 處理最後一個塊
         if current_chunk.strip():
             chunks.append(self._create_chunk(

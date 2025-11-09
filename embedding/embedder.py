@@ -76,7 +76,7 @@ class TextEmbedder:
 class SentenceTransformerEmbedder(TextEmbedder):
     """使用 Sentence Transformers 的嵌入器"""
     
-    def __init__(self, model_name: str = "intfloat/multilingual-e5-base"):
+    def __init__(self, model_name: str = "BAAI/bge-m3"):
         super().__init__(model_name)
         
         if not SENTENCE_TRANSFORMERS_AVAILABLE:
@@ -205,7 +205,7 @@ class EmbeddingManager:
     """嵌入管理器，統一管理文本嵌入功能"""
     
     def __init__(self, embedder_type: str = "sentence_transformer", 
-             model_name: str = "intfloat/multilingual-e5-base", 
+             model_name: str = "BAAI/bge-m3", 
              chunk_size: int = 500, chunk_overlap: int = 50,#系統主要會用main.py裡面chunk_size和 chunk_overlap的參數設定
              use_normalization: bool = True):  # 新增參數
         """
@@ -213,7 +213,7 @@ class EmbeddingManager:
         
         Args:
             embedder_type: 嵌入器類型，默認使用 sentence_transformer
-            model_name: 嵌入模型名稱，默認使用 multilingual-e5-base
+            model_name: 嵌入模型名稱，默認使用 BAAI/bge-m3
             chunk_size: 文本塊大小
             chunk_overlap: 文本塊重疊大小
         """
@@ -232,7 +232,7 @@ class EmbeddingManager:
     def _init_embedder(self, **kwargs):
         """初始化嵌入器"""
         if self.embedder_type == "sentence_transformer":
-            model_name = kwargs.get('model_name', 'intfloat/multilingual-e5-base')
+            model_name = kwargs.get('model_name', 'BAAI/bge-m3')
             self.embedder = SentenceTransformerEmbedder(model_name=model_name)
         elif self.embedder_type == "tfidf":
             self.embedder = TFIDFEmbedder()
