@@ -105,7 +105,7 @@ export OPENAI_API_KEY="your-api-key-here"
 ```bash
 python app.py
 ```
-2.**開啟前端頁面**
+2. **開啟前端頁面**
 - 輸入"127.0.0.1:5000"
 
 3. **輸入股票信息**
