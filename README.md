@@ -89,7 +89,7 @@ source venv/bin/activate  # Linux/Mac
 venv\Scripts\activate     # Windows
 ```
 
-3. **安裝依賴**
+3. **安裝依賴**(有錯誤時可刪除註解)
 ```bash
 pip install -r requirements.txt
 ```
