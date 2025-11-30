@@ -96,7 +96,7 @@ pip install -r requirements.txt
 
 4. **配置環境變數** (可選)
 ```bash
-export OPENAI_API_KEY="your-api-key-here"
+創建.env檔(檔內輸入OPENAI_API_KEY="妳的OPENAI金鑰")
 ```
 
 ### 基本使用
