@@ -92,6 +92,7 @@ venv\Scripts\activate     # Windows
 3. **安裝依賴**(有錯誤時可刪除註解)
 ```bash
 pip install -r requirements.txt
+pip install flask
 ```
 
 4. **配置環境變數** (可選)
