@@ -6,7 +6,7 @@
   <title>股票財經播報系統</title>
   <style>
     body{background:#eaf6fa;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;margin:0}
-    .container{max-width:1080px;margin:0 auto;padding:28px}
+    .container{max-width:1080px;margin:0 auto;padding:28px;max-height:100vh;overflow-y:auto}
     h1{text-align:center;margin:10px 0 4px 0;font-size:20px;color:#16456a;}
     p.sub{text-align:center;color:#16456a;opacity: 0.7;margin:0 0 16px 0}
     .card{background:#fff;border-radius:12px;padding:24px 24px 18px 24px;box-shadow:0 2px 12px rgba(0,0,0,.1);margin-bottom:18px}
@@ -24,21 +24,32 @@
     .actions{margin-top:10px; text-align:center;}
     button{background:#368cd1;color:#fff;border:none;border-radius:8px;padding:10px 16px;cursor:pointer}
     button:disabled{opacity:.6;cursor:not-allowed}
-    .stage{
-    background:#292b2d;border-radius:12px;height:520px;color:#cbd5e0;display:flex;align-items:center;justify-content:center;margin-top:20px;
-    /* 新增的邊框樣式 */
-    border:10px solid #14161a;      /* 邊框顏色/粗細 */
-    box-shadow:0 6px 18px rgba(0,0,0,.12);  /* 可選，增加立體感 */
-    overflow:hidden;                /* 確保圓角不被內部影片溢出破壞 */
+    .videos-container{margin-top:20px;}
+    .video-segment{
+    background:#292b2d;border-radius:12px;height:520px;color:#cbd5e0;display:flex;align-items:center;justify-content:center;margin-bottom:18px;
+    border:10px solid #14161a;
+    box-shadow:0 6px 18px rgba(0,0,0,.12);
+    overflow:hidden;
+    position:relative;
+    }
+    .segment-title{
+    position:absolute;
+    top:12px;
+    left:20px;
+    background:rgba(20,22,26,0.85);
+    color:#fff;
+    padding:6px 14px;
+    border-radius:6px;
+    font-size:14px;
+    font-weight:600;
+    z-index:10;
     }
     .stage-inner{text-align:center}
     .video{width:100%;height:100%;border:none;border-radius:12px;background:#000}
-    .status{margin-top:8px;color:#14161a;font-size:14px}
+    .status{margin-top:8px;color:#14161a;font-size:14px;text-align:center}
   </style>
   <script>
     let es = null;
-    let playing = false;
-    let queue = [];
 
     async function startGenerate(){
       const nameEl = document.getElementById('stock_name');
@@ -64,6 +75,9 @@
       // 正規化台股代碼：自動補 .TW
       const normalizedSymbol = `${stock_symbol}.TW`;
 
+      // 清空所有視窗
+      resetAllSegments();
+
       setStatus('送出請求中...');
       disableButton(true);
       try{
@@ -75,7 +89,7 @@
         const data = await resp.json();
         if(!resp.ok){ throw new Error(data.error||'發生錯誤'); }
         subscribeSSE(data.task_id);
-        setStatus('已建立任務，等待第一段影片...');
+        setStatus('已建立任務，等待影片生成...');
       }catch(err){
         alert(err.message||err);
         disableButton(false);
@@ -92,22 +106,16 @@
             setStatus(evt.message||'');
           }else if(evt.type==='video_ready'){
             const url = `/static/videos/${evt.filename}`;
-            queue.push(url);
-            setStatus(`第 ${evt.segment} 段就緒`);
-            tryPlayNext();
+            const segmentNumber = evt.segment;
+            loadVideoToSegment(segmentNumber, url);
+            setStatus(`第 ${segmentNumber} 段影片已就緒`);
           }else if(evt.type==='completed'){
-            setStatus(`全部完成，共 ${evt.segments} 段`);
-            // 停止自動重連，重置狀態
+            setStatus(`全部完成，共 ${evt.segments} 段影片`);
             if(es){ es.close(); es = null; }
-            queue = [];
-            playing = false;
             disableButton(false);
           }else if(evt.type==='error'){
             setStatus(`錯誤：${evt.message}`);
-            // 停止自動重連，重置狀態
             if(es){ es.close(); es = null; }
-            queue = [];
-            playing = false;
             disableButton(false);
           }
         }catch(err){
@@ -116,40 +124,67 @@
       };
     }
 
-    function tryPlayNext(){
-      if(playing) return;
-      if(queue.length===0) return;
-      const url = queue.shift();
-      const video = ensureVideo();
-      playing = true;
+    function loadVideoToSegment(segmentNumber, url){
+      const container = document.getElementById(`segment${segmentNumber}`);
+      if(!container) return;
+
+      // 清空容器並創建新的 video 元素
+      container.innerHTML = `<div class="segment-title">第 ${segmentNumber} 段</div>`;
+      
+      const video = document.createElement('video');
+      video.id = `player${segmentNumber}`;
+      video.className = 'video';
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
       video.src = url;
-      video.play().catch(()=>{});
-      video.onended = ()=>{
-        playing = false;
-        tryPlayNext();
-      };
+      
+      container.appendChild(video);
     }
 
-    function ensureVideo(){
-      let video = document.getElementById('player');
-      if(!video){
-        const container = document.getElementById('stage');
-        container.innerHTML = '';
-        video = document.createElement('video');
-        video.id = 'player';
-        video.className = 'video';
-        video.controls = true;
-        video.playsInline = true;
-        video.autoplay = true;
-        container.appendChild(video);
+    function resetAllSegments(){
+      for(let i = 1; i <= 4; i++){
+        const container = document.getElementById(`segment${i}`);
+        if(container){
+          container.innerHTML = `
+            <div class="segment-title">第 ${i} 段</div>
+            <div class="stage-inner">
+              <div style="font-size:48px">🎬</div>
+              <div>等待第 ${i} 段影片...</div>
+            </div>
+          `;
+        }
       }
-      return video;
     }
+    async function download(){
+      const codeEl = document.getElementById('stock_symbol');
+      const stock_symbol = codeEl.value.trim();
 
+      //const normalizedSymbol = `${stock_symbol}.TW`;
+
+      try{
+        const resp = await fetch('/api/download', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({stock_symbol})
+        });
+
+        const data = await resp.json(); //解析
+        if (!resp.ok) { throw new Error(data.message || '發生錯誤'); }
+
+        setStatus('✅ download.py 執行成功！');
+        alert(data.output || '已成功下載！');
+
+      } catch(err){
+        alert(err.message || err);
+        disableButton(false);
+      }
+    }
     function setStatus(msg){
       const el = document.getElementById('status');
       el.textContent = msg || '';
     }
+    
     function disableButton(disabled){
       document.getElementById('submitBtn').disabled = disabled;
     }
@@ -173,15 +208,44 @@
       </div>
       <div class="actions">
         <button id="submitBtn" onclick="startGenerate()">生成播報影片</button>
+        <button id="downloadBtn" onclick="download()">下載</button>
       </div>
     </div>
 
-    <div id="stage" class="stage">
-      <div class="stage-inner">
-        <div style="font-size:64px">🎬</div>
-        <div>播報影片將顯示於此處</div>
+    <div class="videos-container">
+      <div id="segment1" class="video-segment">
+        <div class="segment-title">第 1 段</div>
+        <div class="stage-inner">
+          <div style="font-size:48px">🎬</div>
+          <div>等待第 1 段影片...</div>
+        </div>
+      </div>
+
+      <div id="segment2" class="video-segment">
+        <div class="segment-title">第 2 段</div>
+        <div class="stage-inner">
+          <div style="font-size:48px">🎬</div>
+          <div>等待第 2 段影片...</div>
+        </div>
+      </div>
+
+      <div id="segment3" class="video-segment">
+        <div class="segment-title">第 3 段</div>
+        <div class="stage-inner">
+          <div style="font-size:48px">🎬</div>
+          <div>等待第 3 段影片...</div>
+        </div>
+      </div>
+
+      <div id="segment4" class="video-segment">
+        <div class="segment-title">第 4 段</div>
+        <div class="stage-inner">
+          <div style="font-size:48px">🎬</div>
+          <div>等待第 4 段影片...</div>
+        </div>
       </div>
     </div>
+
     <div id="status" class="status"></div>
   </div>
 </body>

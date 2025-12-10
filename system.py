@@ -372,8 +372,8 @@ class VirtualAnchorSystem:
             abs_dir = Path("ttt/Assets/Recordings")
             before = {p.name for p in abs_dir.glob("*.webm")}
 
-            # 觸發 Unity 錄影（Unity 端可能忽略檔名，故僅用於兼容）
-            requested_filename = f"{date_str}_{stock_code}_{i}.webm"
+            # 🔧 修改：Unity 的 OutputFile 不需要副檔名，Unity 會自動加上 .webm
+            requested_filename = f"{date_str}_{stock_code}_{i}"
             self._start_unity_recording_with_filename(requested_filename)
 
             # 嘗試找出新生成的實際檔案：以差集或最新 mtime 為準

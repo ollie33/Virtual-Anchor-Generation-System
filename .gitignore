@@ -71,7 +71,7 @@ interactive_test.py
 quick_test.py
 
 # 臨時和輸出文件
-connecttest.py
+# connecttest.py  # 🔧 移除忽略：此檔案需要提交到 GitHub
 word2voice.py
 unitymain.py
 
