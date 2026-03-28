@@ -86,8 +86,7 @@ final_video_url, _ = cloudinary_url(
 print(f"生成的拼接 URL: {final_video_url}")
 
 # 下載影片
-# 🔧 修改：output_filename 預設值加上路徑，儲存到 ttt/Assets/Recordings/
-def download_video(url, output_filename=f"{Path}{Date}_{stock_symbol}.webm"):
+def download_video(url, output_filename=f"{Date}_{stock_symbol}.webm"):
     print(f"\n📥 正在從 Cloudinary 下載影片...")
     print(f" 目標 URL: {url[:100]}...") # 顯示部分 URL
     
@@ -116,6 +115,5 @@ def download_video(url, output_filename=f"{Path}{Date}_{stock_symbol}.webm"):
     except Exception as e:
         print(f"❌ 儲存檔案時發生錯誤: {e}")
 
-# 🔧 修改：DownloadPath 加上路徑前綴，儲存到 ttt/Assets/Recordings/
-DownloadPath = f"{Path}{Date}_{stock_symbol}.webm" #完整路徑+檔名
+DownloadPath = f"{Date}_{stock_symbol}.webm" #檔名
 download_video(final_video_url, DownloadPath)

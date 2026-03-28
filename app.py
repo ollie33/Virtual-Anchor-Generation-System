@@ -5,6 +5,8 @@
 import matplotlib
 matplotlib.use('Agg')
 
+import subprocess
+import sys
 import os
 import uuid
 import json
@@ -34,6 +36,34 @@ if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
 def index():
     return render_template("index.html")
 
+@app.route("/api/download", methods=["POST"])
+def api_download():
+    data = request.get_json(silent=True) or {}
+    print("data:",data)
+    stock_symbol = (data.get("stock_symbol") or "").strip().strip()
+    print("stock_symbol:",stock_symbol)
+
+    try:
+        python_path = sys.executable
+
+        # 執行download.py並捕捉輸出
+        result = subprocess.run(
+            [python_path, "download.py",stock_symbol],
+            capture_output=True, #捕捉輸出
+            text=True, #將輸出從位元組解碼成字串
+            check=True, #有錯跳至except
+            encoding="utf-8" #用UTF-8來解碼輸出
+        )
+        return jsonify({
+            "status": "success",
+            #"output": result.stdout.strip()
+        })
+
+    except subprocess.CalledProcessError as e:
+        return jsonify({
+            "status": "error",
+            "message": e.stderr.strip() if e.stderr else str(e)
+        }), 500
 
 @app.route("/api/generate", methods=["POST"])
 def api_generate():
@@ -43,6 +73,11 @@ def api_generate():
     if not stock_name:
         return jsonify({"error": "股票名稱不能為空"}), 400
 
+    # stock_symbol寫入共享檔案
+    #config_file = Path(__file__).parent / "ttt" / "current_stock.txt"
+    #config_file.parent.mkdir(parents=True, exist_ok=True)
+    #config_file.write_text(stock_symbol or "", encoding="utf-8")
+    
     task_id = uuid.uuid4().hex
     task_events[task_id] = queue.Queue()
     task_done[task_id] = False

@@ -69,7 +69,9 @@ class VirtualAnchorSystem:
             "chart_output_dir": "charts",
             "script_output_dir": "scripts",
             # GPT 模型配置
-            "gpt_model": "gpt-4.1-mini"  # 可選: gpt-4o, gpt-4o-mini, gpt-3.5-turbo
+            "gpt_model": "gpt-4.1-mini",  
+             # 🔧 新增：新聞時效設定（天數）
+            "news_days_range": 90  # 預設三個月
         }
     
     def _init_modules(self):
@@ -154,46 +156,24 @@ class VirtualAnchorSystem:
         try:
             # 1. 爬取新聞
             print("\n📰 步驟 1: 爬取新聞...")
-            try:
-                news_list = self.crawler_manager.crawl_all_sources(
+            # 🔧 新增：統一顯示日期範圍
+            if start_date and end_date:
+                from datetime import datetime
+                start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+                end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+                days_diff = (end_dt - start_dt).days
+                print(f"📅 設定新聞時效：{start_date} 至 {end_date} (最近 {days_diff} 天)")
+            else:
+                print(f"📅 設定新聞時效：不限制日期範圍")
+
+            news_list = self.crawler_manager.crawl_all_sources(
                     stock_name, 
                     limit=self.config["news_limit"],
                     start_date=start_date,
                     end_date=end_date
-                )
-                result["news_count"] = len(news_list)
-                print(f"📊 爬取結果: 獲得 {len(news_list)} 篇新聞")
-                
-                if not news_list:
-                    print("⚠️ 未爬取到任何新聞，將使用模擬數據繼續流程")
-                    # 創建模擬新聞數據以繼續流程
-                    news_list = [
-                        {
-                            "title": f"{stock_name} 相關新聞",
-                            "text": f"這是關於 {stock_name} 的模擬新聞內容，用於測試系統流程。",
-                            "url": "http://example.com/mock",
-                            "date": datetime.now().strftime("%Y-%m-%d"),
-                            "source": "模擬數據"
-                        }
-                    ]
-                    result["news_count"] = len(news_list)
-                    print("✅ 已創建模擬新聞數據")
-                
-            except Exception as e:
-                print(f"❌ 爬取新聞時發生錯誤: {e}")
-                print("⚠️ 將使用模擬數據繼續流程")
-                # 創建模擬新聞數據
-                news_list = [
-                    {
-                        "title": f"{stock_name} 相關新聞",
-                        "text": f"這是關於 {stock_name} 的模擬新聞內容，用於測試系統流程。",
-                        "url": "http://example.com/mock",
-                        "date": datetime.now().strftime("%Y-%m-%d"),
-                        "source": "模擬數據"
-                    }
-                ]
-                result["news_count"] = len(news_list)
-                print("✅ 已創建模擬新聞數據")
+            )
+            result["news_count"] = len(news_list)
+            print(f"📊 爬取結果: 獲得 {len(news_list)} 篇新聞")
             
             # 2. 過濾新聞
             print("\n🔍 步驟 2: 過濾新聞...")
@@ -325,8 +305,14 @@ class VirtualAnchorSystem:
           {"type":"error", "message":"..."}
         """
         try:
+        # 🔧 新增：自動計算日期範圍
+            from datetime import datetime, timedelta
+            days_range = self.config.get("news_days_range", 90)
+            end_date = datetime.now().strftime("%Y-%m-%d")
+            start_date = (datetime.now() - timedelta(days=days_range)).strftime("%Y-%m-%d")
+            
             on_event({"type": "status", "message": "開始分析流程..."})
-            result = self.run_full_pipeline(stock_name, stock_symbol)
+            result = self.run_full_pipeline(stock_name, stock_symbol, start_date, end_date)
             if result.get("status") != "completed":
                 on_event({"type": "error", "message": "分析流程失敗"})
                 return

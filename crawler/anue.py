@@ -145,7 +145,7 @@ class AnueCrawler(BaseCrawler):
                     response = self.session.get(url, timeout=15)
                     break
                 except (requests.exceptions.ConnectionError, 
-                        requests.exceptions.IncompleteRead,
+                        #requests.exceptions.IncompleteRead,
                         requests.exceptions.Timeout) as e:
                     if attempt < max_retries - 1:
                         print(f"🔄 [{self.name}] 內容獲取失敗，重試 {attempt + 1}/{max_retries}")

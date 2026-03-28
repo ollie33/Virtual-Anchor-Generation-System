@@ -393,7 +393,6 @@ class YahooCrawler(BaseCrawler):
     
     def _within_date_range(self, date_str: str, start_date: Optional[str], end_date: Optional[str]) -> bool:
         """檢查日期是否在指定範圍內"""
-        print(f"📅 [Yahoo] 日期範圍: {start_date} 至 {end_date if end_date else '現在'}")
         if start_date is None and end_date is None:
             return True
             

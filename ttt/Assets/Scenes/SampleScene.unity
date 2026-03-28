@@ -2354,7 +2354,6 @@ MonoBehaviour:
   logoPrefab: {fileID: 1216955446}
   canvasTransform: {fileID: 1360150154}
   scriptPath: Assets/script/script.txt
-  showDuration: 5
 --- !u!1 &179676660
 GameObject:
   m_ObjectHideFlags: 0
@@ -9637,8 +9636,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchoredPosition: {x: -880, y: 450}
+  m_SizeDelta: {x: 120, y: 120}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1216955446
 MonoBehaviour:
@@ -9660,7 +9659,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 4741998642903071542, guid: 327a7b070cc624890b6bccc5134c200b, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1

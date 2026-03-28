@@ -61,6 +61,8 @@ ttt/UserSettings/
 ttt/Build.app/
 ttt/tt_BurstDebugInformation_DoNotShip/
 ttt/Recordings/
+# Unity Recorder 輸出影片（體積大，請勿提交）
+ttt/Assets/Recordings/*.webm
 ttt/audio/
 ttt/script/
 ttt/*.log
@@ -70,9 +72,7 @@ ttt/tempCodeRunnerFile*
 interactive_test.py
 quick_test.py
 
-# 臨時和輸出文件
-# connecttest.py  # 🔧 移除忽略：此檔案需要提交到 GitHub
-word2voice.py
+# 臨時和輸出文件（主流程需版控 connecttest.py、word2voice.py）
 unitymain.py
 
 # 測試覆蓋率

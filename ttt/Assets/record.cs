@@ -41,26 +41,9 @@ IEnumerator DelayedStartRecording() {
         videoRecorder.name = "MyVideoRecorder";
         videoRecorder.Enabled = true;
 
-        // 🔧 修改：錄影輸出路徑 - 從環境變數讀取檔名
-        string filename;
-        string envFilename = System.Environment.GetEnvironmentVariable("VIDEO_FILENAME");
-
-        if (!string.IsNullOrEmpty(envFilename))
-        {
-            // 使用環境變數中的檔名
-            filename = envFilename;
-            Debug.Log($"📹 使用自訂檔名：{filename}");
-        }
-        else
-        {
-            // 如果環境變數不存在，使用預設的時間戳記命名
-            string timestamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
-            filename = $"video_{timestamp}";
-            Debug.Log($"⚠️ 環境變數未設定，使用預設檔名：{filename}");
-        }
-
-        videoRecorder.OutputFile = $"Assets/Recordings/{filename}";
-        Debug.Log($"✅ 錄影路徑：Assets/Recordings/{filename}.webm");
+        // 錄影輸出路徑
+        string timestamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        videoRecorder.OutputFile = $"Assets/Recordings/video_{timestamp}";
 
 
         // 錄影格式
@@ -79,9 +62,6 @@ IEnumerator DelayedStartRecording() {
 
         recorderController.PrepareRecording();
 
-        // 🔧 修改：加入錄影開始的 Debug 訊息
-        Debug.Log($"▶ 開始錄影：{videoRecorder.OutputFile}.webm");
-        
         // 開始錄影
         recorderController.StartRecording();
 //Debug.Log("0");
