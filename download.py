@@ -9,10 +9,10 @@ import sys
 
 sys.stdout.reconfigure(encoding='utf-8') #強制UTF-8解碼
      
-cloudinary.config( 
-    cloud_name = "dwfqcq0zs", 
-    api_key = "989483161667462", 
-    api_secret = "1ih6OOnM6huvcb9b2crZpNuEL6o",
+cloudinary.config(
+    cloud_name=os.environ.get("CLOUDINARY_CLOUD_NAME"),
+    api_key=os.environ.get("CLOUDINARY_API_KEY"),
+    api_secret=os.environ.get("CLOUDINARY_API_SECRET"),
     secure=True
 )
 
